@@ -3,7 +3,7 @@ import type { Locale } from "../i18n/locales.ts";
 import type { EntityAddress, EntityType } from "./site.ts";
 
 // More shards reduce parse time but spend more of the static file budget (SEO plan section 10).
-export const SHARDS = { bestiary: 8, items: 96 } as const satisfies Record<EntityType, number>;
+export const SHARDS = { bestiary: 8, items: 192 } as const satisfies Record<EntityType, number>;
 
 // FNV-1a: the same shard in Node, the Worker and the browser.
 export function shardOf(slug: string, type: EntityType): number {
@@ -19,9 +19,9 @@ export function shardOf(slug: string, type: EntityType): number {
 export const headShardUrl = (base: string, address: EntityAddress): string =>
   `${base}pages/${address.lang}/${address.type}/${shardOf(address.slug, address.type)}.json`;
 
-// Heads with the entry dialogs' markup: only the Worker reads these.
+// An item dialog can dwarf its head. Isolate it so unrelated items never add Worker CPU.
 export const entryShardUrl = (base: string, address: EntityAddress): string =>
-  `${base}pages/${address.lang}/${address.type}/${shardOf(address.slug, address.type)}.entries.json`;
+  `${base}pages/${address.lang}/${address.type}/${address.type === "items" ? "item-" + address.slug : shardOf(address.slug, address.type)}.entries.json`;
 
 // One language's frames: the app's prerendered chrome behind an open entry, per region.
 export const framesUrl = (base: string, lang: Locale): string => `${base}pages/${lang}/frames.json`;

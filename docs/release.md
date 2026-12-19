@@ -20,8 +20,23 @@ The owner signs in. Since 2026-12-18 an agent may deploy when the owner asks. CI
 2. Run `pnpm exec wrangler login` once.
 3. Run `pnpm run extract --game-root "<game root>"` to generate the data.
 4. Set `ATLAS_SITE_ORIGIN` to the deployed origin, `https://<name>.<account subdomain>.workers.dev` or a custom domain. The build writes it into canonical links, sitemaps and `robots.txt`, and the deploy refuses the placeholder `https://atlas.example` and origins without `https`. In PowerShell, run `$env:ATLAS_SITE_ORIGIN = "https://<origin>"`.
-5. To check the origin and Worker name before publishing, optionally run `pnpm run build` followed by `node tools/validate-dist.ts --deploy`.
-6. Run `pnpm run deploy` to build, validate and publish the atlas.
+5. To let search engines learn of changed pages through IndexNow, set `ATLAS_INDEXNOW_KEY` to the site's key: 8 to 128 letters `a`–`z` and `A`–`Z`, digits or hyphens. The build writes it to `/<key>.txt`, the file IndexNow checks. Keep the same key from one deployment to the next. In PowerShell, run `$env:ATLAS_INDEXNOW_KEY = "<key>"`.
+6. To check the origin and Worker name before publishing, optionally run `pnpm run build` followed by `node tools/validate-dist.ts --deploy`.
+7. Run `pnpm run deploy` to build, validate and publish the atlas.
+
+### Sitemap dates and IndexNow
+
+Each sitemap entry has a `<lastmod>`: the UTC date its page's text last changed. The build keeps the dates in `seo-lastmod.json`, which is git-ignored, like `seo-slugs.json`. The sitemap index tracks changes to each child XML file, including removals. A rebuild of the same data keeps every date. Without the file, for example on a new checkout, every page takes the build's date.
+
+The build also writes `seo-changed.txt`: the addresses of pages that are new or changed since the last build, one per line. If you build for validation before deploying, save that list first and include it in the submission. The deploy builds again and an identical rebuild writes an empty list. After a deployment, while `ATLAS_INDEXNOW_KEY` is still set, ping IndexNow with them. The atlas does not ping by itself:
+
+```powershell
+$urls = @(Get-Content seo-changed.txt)
+$body = @{ host = ([Uri]$env:ATLAS_SITE_ORIGIN).Host; key = $env:ATLAS_INDEXNOW_KEY; urlList = $urls } | ConvertTo-Json
+Invoke-WebRequest -Method Post -Uri "https://api.indexnow.org/indexnow" -ContentType "application/json; charset=utf-8" -Body $body
+```
+
+One POST takes up to 10,000 addresses; split a longer file. `200` means the addresses were received, and `202` means the key is still being checked, which is normal for a first ping. `403` means the key file is missing or holds another key; `422` means an address is on another host. After a `429`, wait at least 10 minutes. The shared endpoint passes the addresses on to every engine that takes part. [IndexNow documentation](https://www.indexnow.org/documentation), [FAQ](https://www.indexnow.org/faq), read 2026-12-18
 
 ## Check
 

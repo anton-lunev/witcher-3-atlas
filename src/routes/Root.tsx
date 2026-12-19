@@ -15,7 +15,7 @@ import { MessagePanel } from "../ui/MessagePanel.tsx";
 // The tags a page's own head carries (src/seo/page-html.ts): a page the app opens in place gets
 // its own, and leaves without them.
 const PAGE_TAGS =
-  'link[rel="canonical"],link[hreflang],meta[name="description"],meta[property^="og:"],meta[name^="twitter:"],script[type="application/ld+json"]';
+  'link[rel="canonical"],link[hreflang],meta[name="description"],meta[name="robots"],meta[property^="og:"],meta[name^="twitter:"],script[type="application/ld+json"]';
 
 // `ownTitle`: the page sets the document's title too; a region page retitles it with the selection.
 function usePageHead(page: SeoPage | undefined, ownTitle: boolean): void {
@@ -73,10 +73,14 @@ export function Root(): ReactNode {
   // An open entry names the page in its own top heading.
   const ownHeading = useLocation({ select: (location) => location.search.entity !== undefined });
   const hydrated = useHydrated();
-  // A type's index heads its page itself, as a region's guide does until the map replaces it.
+  // Home and a type's index head their pages themselves, as a region's guide does until the map
+  // replaces it.
   const page = usePage(useLocation({ select: publicPath }), hydrated || !ownHeading);
   usePageHead(page, page?.body?.kind !== "region");
-  const ownPage = page?.body?.kind === "index" || (page?.body !== undefined && !hydrated);
+  const ownPage =
+    page?.body?.kind === "index" ||
+    page?.body?.kind === "home" ||
+    (page?.body !== undefined && !hydrated);
   const AppTitle = ownHeading || ownPage ? "p" : "h1";
   return (
     <GameUiProvider>

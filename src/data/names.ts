@@ -1,4 +1,4 @@
-import i18next from "i18next";
+import i18next, { type TFunction } from "i18next";
 import { formatList, formatNumber } from "../i18n/numbers.ts";
 import type { CategoryId } from "../map/categories.ts";
 import { firstBy } from "./by-id.ts";
@@ -32,11 +32,11 @@ export function regionName(
 }
 
 // The game has no text that names a hollow tree (docs/data-sources.md, Collectibles) or a teleport.
-const CATALOGUE_PIN_NAMES = new Map<string, () => string>([
-  ["HollowTree", () => i18next.t("pin.hollowTree")],
-  ["Teleport", () => i18next.t("pin.teleport")],
-  ["Beehive", () => i18next.t("catalog.kind.beehive")],
-  ["Corpse", () => i18next.t("catalog.kind.corpse")],
+const CATALOGUE_PIN_NAMES = new Map<string, (t: TFunction) => string>([
+  ["HollowTree", (t) => t("pin.hollowTree")],
+  ["Teleport", (t) => t("pin.teleport")],
+  ["Beehive", (t) => t("catalog.kind.beehive")],
+  ["Corpse", (t) => t("catalog.kind.corpse")],
 ]);
 
 export function pinTypeLookup<Row extends { readonly pinType: string }>(): (
@@ -61,10 +61,12 @@ export function pinTypeName(
   pinType: string,
   strings: StringsFile | undefined,
   legend: LegendFile | undefined,
+  // A fixed language's, where the page is not in the interface's (src/seo/build-pages.ts).
+  t: TFunction = i18next.t,
 ): string | undefined {
   return (
     textOf(strings, legendRow(legend?.pinTypes, pinType)?.nameStringId) ??
-    CATALOGUE_PIN_NAMES.get(pinType)?.()
+    CATALOGUE_PIN_NAMES.get(pinType)?.(t)
   );
 }
 
@@ -171,52 +173,53 @@ export function questsLeadingTo(
   );
 }
 
-const PIN_TYPE_FALLBACKS = new Map<string, () => string>([
-  ["RoadSign", () => i18next.t("pin.roadSign")],
-  ["NoticeBoard", () => i18next.t("pin.noticeBoard")],
-  ["Harbor", () => i18next.t("pin.harbor")],
-  ["PlayerStash", () => i18next.t("pin.playerStash")],
-  ["PlayerStashDiscoverable", () => i18next.t("pin.playerStashDiscoverable")],
-  ["TreasureHuntMappin", () => i18next.t("pin.treasureHuntMappin")],
-  ["Entrance", () => i18next.t("pin.entrance")],
-  ["BossAndTreasure", () => i18next.t("pin.bossAndTreasure")],
-  ["Contraband", () => i18next.t("pin.contraband")],
-  ["BanditCampfire", () => i18next.t("pin.banditCampfire")],
-  ["MonsterNest", () => i18next.t("pin.monsterNest")],
-  ["RescuingTown", () => i18next.t("pin.rescuingTown")],
-  ["DungeonCrawl", () => i18next.t("pin.dungeonCrawl")],
-  ["BanditCamp", () => i18next.t("pin.banditCamp")],
-  ["SpoilsOfWar", () => i18next.t("pin.spoilsOfWar")],
-  ["InfestedVineyard", () => i18next.t("pin.infestedVineyard")],
-  ["Plegmund", () => i18next.t("pin.plegmund")],
-  ["WineContract", () => i18next.t("pin.wineContract")],
-  ["Hideout", () => i18next.t("pin.hideout")],
-  ["KnightErrant", () => i18next.t("pin.knightErrant")],
-  ["SignalingStake", () => i18next.t("pin.signalingStake")],
-  ["Whetstone", () => i18next.t("pin.whetstone")],
-  ["ArmorRepairTable", () => i18next.t("pin.armorRepairTable")],
-  ["PlaceOfPower", () => i18next.t("pin.placeOfPower")],
-  ["AlchemyTable", () => i18next.t("pin.alchemyTable")],
-  ["Bookshelf", () => i18next.t("pin.bookshelf")],
-  ["MutagenDismantle", () => i18next.t("pin.mutagenDismantle")],
-  ["MagicLamp", () => i18next.t("pin.magicLamp")],
-  ["Bed", () => i18next.t("pin.bed")],
-  ["WitcherHouse", () => i18next.t("pin.witcherHouse")],
-  ["GwentPlayer", () => i18next.t("pin.gwentPlayer")],
-  ["Rift", () => i18next.t("pin.rift")],
-  ["Container", () => i18next.t("pin.container")],
-  ["Herb", () => i18next.t("pin.herb")],
+const PIN_TYPE_FALLBACKS = new Map<string, (t: TFunction) => string>([
+  ["RoadSign", (t) => t("pin.roadSign")],
+  ["NoticeBoard", (t) => t("pin.noticeBoard")],
+  ["Harbor", (t) => t("pin.harbor")],
+  ["PlayerStash", (t) => t("pin.playerStash")],
+  ["PlayerStashDiscoverable", (t) => t("pin.playerStashDiscoverable")],
+  ["TreasureHuntMappin", (t) => t("pin.treasureHuntMappin")],
+  ["Entrance", (t) => t("pin.entrance")],
+  ["BossAndTreasure", (t) => t("pin.bossAndTreasure")],
+  ["Contraband", (t) => t("pin.contraband")],
+  ["BanditCampfire", (t) => t("pin.banditCampfire")],
+  ["MonsterNest", (t) => t("pin.monsterNest")],
+  ["RescuingTown", (t) => t("pin.rescuingTown")],
+  ["DungeonCrawl", (t) => t("pin.dungeonCrawl")],
+  ["BanditCamp", (t) => t("pin.banditCamp")],
+  ["SpoilsOfWar", (t) => t("pin.spoilsOfWar")],
+  ["InfestedVineyard", (t) => t("pin.infestedVineyard")],
+  ["Plegmund", (t) => t("pin.plegmund")],
+  ["WineContract", (t) => t("pin.wineContract")],
+  ["Hideout", (t) => t("pin.hideout")],
+  ["KnightErrant", (t) => t("pin.knightErrant")],
+  ["SignalingStake", (t) => t("pin.signalingStake")],
+  ["Whetstone", (t) => t("pin.whetstone")],
+  ["ArmorRepairTable", (t) => t("pin.armorRepairTable")],
+  ["PlaceOfPower", (t) => t("pin.placeOfPower")],
+  ["AlchemyTable", (t) => t("pin.alchemyTable")],
+  ["Bookshelf", (t) => t("pin.bookshelf")],
+  ["MutagenDismantle", (t) => t("pin.mutagenDismantle")],
+  ["MagicLamp", (t) => t("pin.magicLamp")],
+  ["Bed", (t) => t("pin.bed")],
+  ["WitcherHouse", (t) => t("pin.witcherHouse")],
+  ["GwentPlayer", (t) => t("pin.gwentPlayer")],
+  ["Rift", (t) => t("pin.rift")],
+  ["Container", (t) => t("pin.container")],
+  ["Herb", (t) => t("pin.herb")],
 ]);
 
 export function pinTypeLabel(
   pinType: string,
   strings: StringsFile | undefined,
   legend: LegendFile | undefined,
+  t: TFunction = i18next.t,
 ): string {
   return (
-    pinTypeName(pinType, strings, legend) ??
-    PIN_TYPE_FALLBACKS.get(pinType)?.() ??
-    i18next.t("pin.unknownType")
+    pinTypeName(pinType, strings, legend, t) ??
+    PIN_TYPE_FALLBACKS.get(pinType)?.(t) ??
+    t("pin.unknownType")
   );
 }
 

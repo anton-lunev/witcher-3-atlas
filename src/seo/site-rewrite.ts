@@ -29,6 +29,12 @@ const isRegionPath = (path: string): boolean => {
   return id !== undefined && !NOT_REGIONS.has(id);
 };
 
+// The region a public address opens, where it is a region's page.
+export function regionOfPath(href: string, site: SiteConfig): string | undefined {
+  const path = splitLocale(href.split(/[?#]/u)[0] ?? "", site)?.path;
+  return path !== undefined && isRegionPath(path) ? path.slice(1) : undefined;
+}
+
 // The public URL carries the language and an entity's own path; the routes see neither. The
 // language a path names is the page's language (`pathLocale`), whatever the stored preference.
 export function siteRewrite(

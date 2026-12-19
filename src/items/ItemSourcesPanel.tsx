@@ -43,11 +43,13 @@ function ItemComparison(props: {
   readonly category: string;
   readonly loot: LootFile;
   readonly strings: StringsFile | undefined;
+  // The whole card, as an item row's hover card shows it, not only the difference.
+  readonly card: boolean;
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const equipped = useAtomValue(equippedAtom(props.category));
-  const catalog = useItemCatalog(equipped?.stats !== undefined);
-  if (!equipped?.stats) return null;
+  const catalog = useItemCatalog(props.card || equipped?.stats !== undefined);
+  if (!props.card && !equipped?.stats) return null;
   const matches = (item: { readonly nameStringId?: StringId; readonly category: string }) =>
     item.nameStringId === props.name && item.category === props.category;
   const listed = catalog._tag === "ready" ? catalog.catalog.items.filter(matches) : [];
@@ -61,6 +63,7 @@ function ItemComparison(props: {
       id={item.id}
       loot={props.loot}
       strings={strings}
+      card={props.card}
       variant={
         items.length > 1
           ? t("items.browse.variant", { number: formatNumber(i + 1, i18n.language) })
@@ -76,6 +79,7 @@ function ComparisonLines(props: {
   readonly variant: string | undefined;
   readonly loot: LootFile;
   readonly strings: StringsFile | undefined;
+  readonly card: boolean;
 }): ReactNode {
   const path = detailPath(props.loot, props.id);
   const details = successOf(useOptionalDataAtom(path !== undefined, itemDetailsAtom(path ?? "")));
@@ -84,7 +88,7 @@ function ComparisonLines(props: {
     <div className="grid gap-w3-heading">
       {props.variant ? <h3 className={SECTION_HEADING}>{props.variant}</h3> : null}
       <Facts
-        comparisonOnly
+        comparisonOnly={!props.card}
         listing={props.listing}
         facts={facts}
         loot={props.loot}
@@ -125,7 +129,8 @@ export function ItemSourcesPanel(
     readonly catalog?: ItemCatalogState;
     // How the loot tables give the item; undefined until the loot file loads.
     readonly loot?: LootFile | undefined;
-    // 1 where the item is the page's subject: its entry dialog at the item's own address.
+    // 1 where the item is the page's subject: its entry dialog at the item's own address, which
+    // also shows the item's card.
     readonly headingLevel?: 1 | 2;
   },
 ): ReactNode {
@@ -233,6 +238,7 @@ export function ItemSourcesPanel(
           category={category}
           loot={props.loot}
           strings={strings}
+          card={props.headingLevel === 1}
         />
       ) : null}
       {entry === undefined || catalog._tag !== "ready" ? null : (

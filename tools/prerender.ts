@@ -4,7 +4,7 @@ import { dirname, join, posix, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { Schema } from "effect";
-import { RegionManifest, type WorldViewFile } from "../src/data/schema.ts";
+import { RegionManifest, WorldViewFile } from "../src/data/schema.ts";
 import type { Locale } from "../src/i18n/locales.ts";
 import type { EntryRecord, EntryShard, HeadShard, SeoPage } from "../src/seo/page-data.ts";
 import {
@@ -18,7 +18,7 @@ import {
   siteMeta,
   siteOrigin,
 } from "../src/seo/page-html.ts";
-import { shardOf } from "../src/seo/shards.ts";
+import { entryShardUrl, headShardUrl } from "../src/seo/shards.ts";
 import {
   ENTITY_TYPES,
   entityPath,
@@ -26,7 +26,6 @@ import {
   parseEntityPath,
   publishedTypes,
   siteConfig,
-  type EntityType,
   type SiteConfig,
 } from "../src/seo/site.ts";
 import { aliasesOf, EMPTY_BOOK, SlugBook } from "../src/seo/slugs.ts";
@@ -34,6 +33,9 @@ import { entityHtml, type FramesFile, type SiteFile } from "../src/seo/worker.ts
 import { initialAssets, type InitialRoute } from "./initial-assets.ts";
 import { h1Count, pageFile, writeRoutePages } from "./route-pages.ts";
 import { readJson } from "./read-json.ts";
+import { writeShareImages } from "./share-images.ts";
+import { lastmods, pageText, readLastmod } from "./lastmod.ts";
+import { indexableAlternates, ownWords, THIN_WORDS } from "./thin-pages.ts";
 
 // The server bundle's API (src/seo/entry-server.tsx), as built by `vite build --ssr`.
 type ServerEntry = typeof import("../src/seo/entry-server.tsx");
@@ -58,7 +60,11 @@ function serveFrom(dist: string, track: <T>(request: Promise<T>) => Promise<T>):
   };
 }
 
-const urlset = (origin: string, pages: ReadonlyArray<SeoPage>): string =>
+const urlset = (
+  origin: string,
+  pages: ReadonlyArray<SeoPage>,
+  dates: ReadonlyMap<string, string>,
+): string =>
   `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${pages
     .map((page) => {
       const alternates = page.head.alternates
@@ -67,7 +73,9 @@ const urlset = (origin: string, pages: ReadonlyArray<SeoPage>): string =>
             `    <xhtml:link rel="alternate" hreflang="${alt.lang}" href="${escapeHtml(origin + alt.path)}" />`,
         )
         .join("\n");
-      return `  <url>\n    <loc>${escapeHtml(origin + page.path)}</loc>\n${alternates === "" ? "" : `${alternates}\n`}  </url>`;
+      const date = dates.get(page.path);
+      const lastmod = date === undefined ? "" : `    <lastmod>${date}</lastmod>\n`;
+      return `  <url>\n    <loc>${escapeHtml(origin + page.path)}</loc>\n${lastmod}${alternates === "" ? "" : `${alternates}\n`}  </url>`;
     })
     .join("\n")}\n</urlset>\n`;
 
@@ -82,6 +90,11 @@ export interface PrerenderOptions {
   readonly ssr: string;
   readonly origin: string;
   readonly slugs: string;
+  readonly lastmod: string;
+  // The date a changed page takes, YYYY-MM-DD.
+  readonly today: string;
+  // Writes /<key>.txt, which proves the site's own IndexNow key (docs/release.md).
+  readonly indexNowKey: string | undefined;
   readonly site: SiteConfig;
 }
 
@@ -89,6 +102,9 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
   const { dist, site } = options;
   const origin = siteOrigin(options.origin);
   const types = publishedTypes(site);
+  // IndexNow's own rule for a key.
+  if (options.indexNowKey !== undefined && !/^[A-Za-z0-9-]{8,128}$/u.test(options.indexNowKey))
+    throw new Error("ATLAS_INDEXNOW_KEY takes 8 to 128 letters, digits or hyphens");
   const started = performance.now();
   process.env["NODE_ENV"] = "production";
   const server: ServerEntry = await import(pathToFileURL(resolve(options.ssr)).href);
@@ -96,6 +112,10 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
   const read = (path: string): unknown => readJson(join(dist, path));
   const { inputs, book } = await server.loadInputs(read, origin, site, readBook(options.slugs));
   write(options.slugs, `${JSON.stringify(book, null, 2)}\n`);
+  const previous = readLastmod(options.lastmod);
+  const dated = lastmods(previous, options.today);
+  const maps = lastmods(previous, options.today);
+  const dates = new Map<string, string>();
 
   const assets = readdirSync(join(dist, "assets")).toSorted();
   const faces = (script: string) =>
@@ -169,7 +189,7 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
   if (site.englishPrefix)
     for (const file of readdirSync(dist))
       if (file.endsWith(".html")) rmSync(join(dist, file), { force: true });
-  for (const stale of ["pages", "404.html", "_redirects", ...ENTITY_TYPES, "ru", "en"])
+  for (const stale of ["pages", "og", "404.html", "_redirects", ...ENTITY_TYPES, "ru", "en"])
     rmSync(join(dist, stale), { recursive: true, force: true });
   // The build's id, for the Worker's edge copies: any change to what it serves retires them.
   const hash = createHash("sha256").update(origin).update(JSON.stringify(site));
@@ -182,7 +202,13 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
   const hubs = server.hubPages(inputs, read);
   for (const hub of hubs) {
     const { root, scripts } = await server.renderHub(hub, site);
-    const route = hub.page.body?.kind ?? (hub.seed.home === undefined ? "about" : "home");
+    const kind = hub.page.body?.kind;
+    const route =
+      kind === undefined || kind === "entry"
+        ? hub.seed.home === undefined
+          ? "about"
+          : "home"
+        : kind;
     const hubTemplate = routeTemplate(
       route,
       hub.page.head.lang,
@@ -197,8 +223,22 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
     });
     if (h1Count(html) !== 1) throw new Error(`${hub.page.path} has ${h1Count(html)} top headings`);
     emit(pageFile(hub.page.path), html);
+    dates.set(hub.page.path, dated.stamp(hub.page.path, JSON.stringify(hub.page) + pageText(root)));
     emit(`pages${hub.page.path === "/" ? "/index" : hub.page.path}.json`, JSON.stringify(hub.page));
   }
+
+  const { worldView } = inputs.entry;
+  await writeShareImages(
+    dist,
+    dist,
+    inputs.entry,
+    worldView === undefined ? undefined : Schema.decodeUnknownSync(WorldViewFile)(read(worldView)),
+    new Set(
+      hubs.flatMap(({ page: { head } }) =>
+        head.imageSize === undefined || head.image === undefined ? [] : [head.image],
+      ),
+    ),
+  );
 
   // Each language's frames: the app behind an open entry, over each region's map.
   const notFound = new Map<Locale, string>();
@@ -241,7 +281,8 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
   }
 
   // Entries: the app's own dialog, rendered per language once its data loads, by shard.
-  const entities = server.entityPages(inputs);
+  const candidates = server.entityPages(inputs);
+  const dialogs = new Map<string, string>();
   const redirects: Array<string> = [];
   const heads = new Map<string, Record<string, SeoPage | string>>();
   const entries = new Map<string, Record<string, EntryRecord | string>>();
@@ -256,22 +297,20 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
     shard[slug] = value;
     shards.set(file, shard);
   };
-  const shardFile = (lang: Locale, type: EntityType, slug: string) =>
-    `pages/${lang}/${type}/${shardOf(slug, type)}`;
   const statics: Array<{ readonly path: string; readonly record: EntryRecord }> = [];
+  const unlisted = new Set<string>();
   const renderStarted = performance.now();
   for (const lang of inputs.languages) {
     const renderer = await server.entryRenderer(lang, site, inputs.slugs);
     try {
-      for (const page of entities) {
-        const address = parseEntityPath(page.path, site);
-        if (address === undefined) throw new Error(`Invalid entity path ${page.path}`);
+      for (const rendered of candidates) {
+        const address = parseEntityPath(rendered.path, site);
+        if (address === undefined) throw new Error(`Invalid entity path ${rendered.path}`);
         if (address.lang !== lang) continue;
-        const record: EntryRecord = { page, entry: await renderer.render(page) };
-        const file = shardFile(lang, address.type, address.slug);
-        put(heads, file, address.slug, page);
-        put(entries, file, address.slug, record);
-        if (site.staticTypes.includes(address.type)) statics.push({ path: page.path, record });
+        const entry = await renderer.render(rendered);
+        if (address.type === "items" && ownWords(rendered, entry) < THIN_WORDS)
+          unlisted.add(rendered.path);
+        dialogs.set(rendered.path, entry);
       }
     } finally {
       renderer.dispose();
@@ -279,20 +318,30 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
     // A renamed entry's old slug answers with a redirect to its current one.
     for (const type of types)
       for (const [alias, slug] of aliasesOf(book[type], inputs.slugs[type])) {
-        const file = shardFile(lang, type, alias);
-        put(heads, file, alias, slug);
-        put(entries, file, alias, slug);
+        const address = { lang, type, slug: alias };
+        put(heads, headShardUrl("", address), alias, slug);
+        put(entries, entryShardUrl("", address), alias, slug);
         if (site.staticTypes.includes(type))
           redirects.push(
             `${entityPath({ lang, type, slug: alias }, site)} ${entityPath({ lang, type, slug }, site)} 301`,
           );
       }
   }
+  // A translation can be thin in just one language. Finalize all heads after counting both.
+  const entities = candidates.map((page) => indexableAlternates(page, unlisted));
+  for (const page of entities) {
+    const address = parseEntityPath(page.path, site);
+    const entry = dialogs.get(page.path);
+    if (address === undefined || entry === undefined) throw new Error(`Missing entry ${page.path}`);
+    const record = { page, entry };
+    dates.set(page.path, dated.stamp(page.path, JSON.stringify(page) + pageText(entry)));
+    put(heads, headShardUrl("", address), address.slug, page);
+    put(entries, entryShardUrl("", address), address.slug, record);
+    if (site.staticTypes.includes(address.type)) statics.push({ path: page.path, record });
+  }
   const renderMs = performance.now() - renderStarted;
-  for (const [file, shard] of heads)
-    emit(`${file}.json`, JSON.stringify(shard satisfies HeadShard));
-  for (const [file, shard] of entries)
-    emit(`${file}.entries.json`, JSON.stringify(shard satisfies EntryShard));
+  for (const [file, shard] of heads) emit(file, JSON.stringify(shard satisfies HeadShard));
+  for (const [file, shard] of entries) emit(file, JSON.stringify(shard satisfies EntryShard));
   for (const [lang, file] of frames) emit(`pages/${lang}/frames.json`, JSON.stringify(file));
   // The app's links to entries, by type and ID.
   emit(
@@ -339,27 +388,42 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
         `${lang}-${type}`,
         entities.filter((page) => {
           const address = parseEntityPath(page.path, site);
-          return address?.lang === lang && address.type === type;
+          return address?.lang === lang && address.type === type && !unlisted.has(page.path);
         }),
       ]);
-  for (const [name, pages] of scopes)
-    write(join(dist, `sitemap-${name}.xml`), urlset(origin, pages));
+  const index = scopes.map(([name, pages]) => {
+    const file = `sitemap-${name}.xml`;
+    const xml = urlset(origin, pages, dates);
+    write(join(dist, file), xml);
+    const date = maps.stamp(file, xml);
+    return `  <sitemap><loc>${escapeHtml(`${origin}/${file}`)}</loc><lastmod>${date}</lastmod></sitemap>`;
+  });
   write(
     join(dist, "sitemap.xml"),
-    `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${scopes
-      .map(
-        ([name]) =>
-          `  <sitemap><loc>${escapeHtml(`${origin}/sitemap-${name}.xml`)}</loc></sitemap>`,
-      )
-      .join("\n")}\n</sitemapindex>\n`,
+    `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${index.join("\n")}\n</sitemapindex>\n`,
   );
+  write(options.lastmod, `${JSON.stringify({ ...dated.book(), ...maps.book() }, null, 2)}\n`);
+  // Beside the book, never in dist: the addresses an IndexNow ping names (docs/release.md).
+  write(
+    join(dirname(options.lastmod), "seo-changed.txt"),
+    dated
+      .changed()
+      .map((path) => `${origin}${path}\n`)
+      .join(""),
+  );
+  if (options.indexNowKey !== undefined)
+    write(join(dist, `${options.indexNowKey}.txt`), options.indexNowKey);
   write(
     join(dist, "robots.txt"),
     // Nothing is blocked: a crawler renders pages with the same images and data a reader loads.
     `User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n`,
   );
   console.log(
-    `${hubs.length} hubs, ${entities.length} entries (${statics.length} as files) in ${heads.size} shards, rendered in ${Math.round(renderMs / 1000)} s; build ${build}; ${Math.round((performance.now() - started) / 1000)} s in all`,
+    `${hubs.length} hubs, ${entities.length} entries (${statics.length} as files) in ${heads.size} head shards and ${entries.size} entry files, rendered in ${Math.round(renderMs / 1000)} s; build ${build}; ${Math.round((performance.now() - started) / 1000)} s in all`,
+  );
+  console.log(`${dated.changed().length} pages new or changed since the last build`);
+  console.log(
+    `${unlisted.size} item pages under ${THIN_WORDS} words of their own: noindex, not in the sitemap`,
   );
   console.log(
     `Published: ${localePath("en", "/", site)} English, ${types.join(", ") || "no"} entries`,
@@ -378,6 +442,7 @@ if (import.meta.main) {
       },
       // Git-ignored: slugs come from game names (SEO plan section 5).
       slugs: { type: "string", default: "seo-slugs.json" },
+      lastmod: { type: "string", default: "seo-lastmod.json" },
     },
   });
   await prerender({
@@ -385,6 +450,9 @@ if (import.meta.main) {
     ssr: values.ssr,
     origin: values.origin,
     slugs: resolve(values.slugs),
+    lastmod: resolve(values.lastmod),
+    today: new Date().toISOString().slice(0, 10),
+    indexNowKey: process.env["ATLAS_INDEXNOW_KEY"] || undefined,
     site: siteConfig(process.env),
   });
 }

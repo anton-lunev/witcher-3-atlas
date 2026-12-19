@@ -47,19 +47,31 @@ export function headTags(page: Pick<SeoPage, "path" | "head">, origin: string): 
   return [
     `<title>${escapeHtml(head.title)}</title>`,
     `<meta name="description" content="${escapeHtml(head.description)}" />`,
+    ...(head.noindex === true ? [`<meta name="robots" content="noindex" />`] : []),
     `<link rel="canonical" href="${escapeHtml(url)}" />`,
     ...head.alternates.map(
       (alt) =>
         `<link rel="alternate" hreflang="${escapeHtml(alt.lang)}" href="${escapeHtml(`${origin}${alt.path}`)}" />`,
     ),
-    `<link rel="alternate" hreflang="x-default" href="${escapeHtml(`${origin}${head.alternates[0]?.path ?? page.path}`)}" />`,
+    ...(head.alternates[0] === undefined
+      ? []
+      : [
+          `<link rel="alternate" hreflang="x-default" href="${escapeHtml(`${origin}${head.alternates[0].path}`)}" />`,
+        ]),
     `<meta property="og:type" content="website" />`,
     `<meta property="og:title" content="${escapeHtml(head.title)}" />`,
     `<meta property="og:description" content="${escapeHtml(head.description)}" />`,
     `<meta property="og:url" content="${escapeHtml(url)}" />`,
     `<meta property="og:locale" content="${head.lang === "ru" ? "ru_RU" : "en_US"}" />`,
     ...(image === undefined ? [] : [`<meta property="og:image" content="${escapeHtml(image)}" />`]),
-    `<meta name="twitter:card" content="${image === undefined ? "summary" : "summary_large_image"}" />`,
+    ...(head.imageSize === undefined
+      ? []
+      : [
+          `<meta property="og:image:width" content="${head.imageSize.width}" />`,
+          `<meta property="og:image:height" content="${head.imageSize.height}" />`,
+        ]),
+    // An entry's icon or picture is too small for the large card.
+    `<meta name="twitter:card" content="${head.imageSize === undefined ? "summary" : "summary_large_image"}" />`,
     ...head.jsonLd.map((data) => `<script type="application/ld+json">${scriptJson(data)}</script>`),
   ].join("\n    ");
 }

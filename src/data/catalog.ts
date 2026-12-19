@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import i18next from "i18next";
+import i18next, { type TFunction } from "i18next";
 import { itemName, pinTypeLookup, plainGameText, textOf } from "./names.ts";
 import {
   FeatureId,
@@ -37,7 +37,8 @@ const CONTAINER_NAMES = {
   beehive: "catalog.kind.beehive",
 } as const satisfies Record<ContainerKind, string>;
 
-export const containerName = (kind: ContainerKind): string => i18next.t(CONTAINER_NAMES[kind]);
+export const containerName = (kind: ContainerKind, t: TFunction = i18next.t): string =>
+  t(CONTAINER_NAMES[kind]);
 
 // The game's name for a container's template where it has one, else the atlas's word for its kind.
 // The extractor leaves out a name that names another kind (docs/data-sources.md, Container loot, Name).
@@ -45,9 +46,10 @@ export function containerTitle(
   kind: ContainerKind,
   nameStringId: StringId | undefined,
   strings: StringsFile | undefined,
+  t: TFunction = i18next.t,
 ): string {
   const name = textOf(strings, nameStringId);
-  return name === undefined ? containerName(kind) : plainGameText(name);
+  return name === undefined ? containerName(kind, t) : plainGameText(name);
 }
 
 // The game's Container pin: the notable containers no other pin owns are drawn with it, and the

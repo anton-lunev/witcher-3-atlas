@@ -1,7 +1,10 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
-import { indexPage, itemPage, monsterPage } from "../src/seo/build-pages.ts";
+import { Schema } from "effect";
+import sharp from "sharp";
+import { RegionId, WorldViewFile } from "../src/data/schema.ts";
+import { homePage, indexPage, itemPage, monsterPage, regionPage } from "../src/seo/build-pages.ts";
 import {
   entityPages,
   entryRenderer,
@@ -12,7 +15,13 @@ import {
   trackRequest,
 } from "../src/seo/entry-server.tsx";
 import type { EntryRecord } from "../src/seo/page-data.ts";
-import { documentHtml, FRAME_SLOTS, fillFrame, siteOrigin } from "../src/seo/page-html.ts";
+import {
+  documentHtml,
+  FRAME_SLOTS,
+  fillFrame,
+  headTags,
+  siteOrigin,
+} from "../src/seo/page-html.ts";
 import { SHARDS, entryShardUrl, framesUrl, shardOf, siteUrl } from "../src/seo/shards.ts";
 import {
   DEFAULT_SITE,
@@ -26,6 +35,8 @@ import {
 import { EMPTY_BOOK, aliasesOf, assignSlugs, slugOf } from "../src/seo/slugs.ts";
 import { createWorker, entityHtml, type FramesFile, type SiteFile } from "../src/seo/worker.ts";
 import { runExtract } from "../tools/extract/run.ts";
+import { writeShareImages } from "../tools/share-images.ts";
+import { indexableAlternates, ownWords, THIN_WORDS, unindexed } from "../tools/thin-pages.ts";
 import { checkPublished } from "../tools/validate-seo.ts";
 import { emptyDir, fixtureGame, readJson } from "./extraction/helpers.ts";
 
@@ -51,14 +62,49 @@ test("distribution checks flag broken sitemap targets and missing Worker entries
   put("sitemap-hubs.xml", `<urlset><url><loc>${origin}/missing</loc></url></urlset>`);
   put("robots.txt", "User-agent: *\nSitemap: https://stale.example/sitemap.xml\n");
   const sword = record("/items/sword", "Sword");
+  const long = "A very long item name that runs past the limit · The Witcher 3 Atlas";
+  const axe = record("/items/axe", long);
+  const thin = record("/items/thin", "Thin");
+  const entries = {
+    axe: {
+      page: { ...axe.page, head: { ...axe.page.head, image: "og/missing.png" } },
+      entry: `<div role="dialog"><h1>Axe</h1><a href="/items/sword?sel=a&amp;item=1">ok</a><a href="/nowhere">x</a></div>`,
+    },
+    thin: { ...thin, page: { ...thin.page, head: { ...thin.page.head, noindex: true } } },
+  };
   const shard = `pages/en/items/${shardOf("sword", "items")}`;
-  put(`${shard}.json`, JSON.stringify({ sword: sword.page }));
-  put(`${shard}.entries.json`, "{}");
+  const others = `pages/en/items/${shardOf("axe", "items")}`;
+  const thinShard = `pages/en/items/${shardOf("thin", "items")}`;
+  const heads: Record<string, Record<string, unknown>> = {};
+  for (const [file, slug, page, entry] of [
+    [shard, "sword", sword.page, undefined],
+    [others, "axe", entries.axe.page, entries.axe],
+    [thinShard, "thin", entries.thin.page, entries.thin],
+  ] as const) {
+    heads[file] = { ...heads[file], [slug]: page };
+    if (entry !== undefined)
+      put(
+        entryShardUrl("", { lang: "en", type: "items", slug }),
+        JSON.stringify({ [slug]: entry }),
+      );
+  }
+  for (const file of Object.keys(heads)) {
+    put(`${file}.json`, JSON.stringify(heads[file]));
+  }
+  put("sitemap-en-items.xml", `<urlset><url><loc>${origin}/items/thin</loc></url></urlset>`);
   const problems = checkPublished(out, files, atlas).join("\n");
   expect(problems).toContain("sitemap-hubs.xml");
-  expect(problems).toContain("sitemap-en-items.xml");
   expect(problems).toContain("robots.txt");
-  expect(problems).toContain("/items/sword");
+  expect(problems).toContain("missing or invalid entry: /items/sword");
+  expect(problems).toContain("title over 60 characters keeps the site's name: /items/axe");
+  expect(problems).toContain("missing share image og/missing.png: /items/axe");
+  expect(problems).toContain("link to nothing: /items/axe → /nowhere");
+  expect(problems).not.toContain("/items/sword?sel=a");
+  // An unindexed entry stays out of its sitemap.
+  expect(problems).toContain(
+    `unexpected or duplicate URL in sitemap-en-items.xml: ${origin}/items/thin`,
+  );
+  expect(problems).toContain(`missing URL in sitemap-en-items.xml: ${origin}/items/axe`);
 });
 
 const frameOf = (root: string, scripts = ""): string =>
@@ -473,6 +519,148 @@ describe("prerendered pages", () => {
     }
   });
 
+  test("the home page names the map in its heading and title, and links every region and hub", async () => {
+    const { inputs } = await loadInputs(read, origin, DEFAULT_SITE, EMPTY_BOOK);
+    const home = homePage(inputs, "en");
+    expect(home.head.title).toContain("Witcher 3 Interactive Map");
+    expect(home.head.description.length).toBeLessThanOrEqual(155);
+    expect(home.head.description).not.toContain("…");
+    expect(home.body?.heading).toContain("The Witcher 3 interactive map");
+    const links = home.body?.sections.flatMap((section) => section.links) ?? [];
+    for (const href of ["/fixture-land", "/bestiary", "/items", "/about"])
+      expect(links.map((link) => link.href)).toContain(href);
+    expect(links.every((link) => !link.href.includes("?"))).toBe(true);
+    const website = home.head.jsonLd.find((data) => data["@type"] === "WebSite");
+    expect(website).toMatchObject({ name: "The Witcher 3 Atlas", url: `${origin}/` });
+    // The site has no address that searches, so no SearchAction is offered.
+    expect(JSON.stringify(home.head.jsonLd)).not.toContain("SearchAction");
+    const russian = homePage(inputs, "ru");
+    expect(russian.path).toBe("/ru");
+    expect(russian.body?.heading).toBe("Интерактивная карта «Ведьмак 3»");
+    expect(russian.body?.sections.flatMap((section) => section.links)).toContainEqual(
+      expect.objectContaining({ href: "/ru/fixture-land" }),
+    );
+    const hub = hubPages(inputs, read).find((each) => each.page.path === "/");
+    if (hub === undefined) throw new Error("No home page");
+    const { root } = await renderHub(hub, DEFAULT_SITE);
+    expect(root.match(/<h1\b[^>]*>(.*?)<\/h1>/u)?.[1]).toBe("The Witcher 3 interactive map");
+    expect(root).toContain('href="/fixture-land"');
+    expect(root).toContain('href="/bestiary"');
+    for (const section of home.body?.sections ?? [])
+      if (section.text !== undefined && section.links.length === 0)
+        expect(root).toContain(section.heading);
+    const words = root
+      .replaceAll(/<[^>]+>/gu, " ")
+      .split(/\s+/u)
+      .filter((word) => /\p{L}/u.test(word));
+    // One fixture region; the real eight bring it to 300–600 words.
+    expect(words.length).toBeGreaterThan(200);
+  });
+
+  test("entity pages carry a trail and links to their regions and related entries", async () => {
+    const { inputs } = await loadInputs(read, origin, DEFAULT_SITE, EMPTY_BOOK);
+    const pages = entityPages(inputs);
+    const wolf = pages.find((page) => page.path === "/bestiary/fixture-wolf");
+    expect(wolf?.body?.breadcrumbs.map((crumb) => crumb.href)).toEqual([
+      "/",
+      "/bestiary",
+      "/bestiary/fixture-wolf",
+    ]);
+    const links = (path: string) =>
+      new Map(
+        pages
+          .find((page) => page.path === path)
+          ?.body?.sections.map((section) => [
+            section.heading,
+            section.links.map((link) => link.href),
+          ]),
+      );
+    expect(links("/bestiary/fixture-wolf").get("Regions")).toEqual(["/fixture-land"]);
+    expect(links("/bestiary/fixture-wolf").get("Other Fixture Beasts")).toContain(
+      "/bestiary/fixture-bat",
+    );
+    expect(links("/items/fixture-sword").get("Crafted from")).toEqual([
+      "/items/diagram-fixture-sword",
+    ]);
+    expect(links("/items/diagram-fixture-sword").get("Crafts")).toEqual(["/items/fixture-sword"]);
+    // Not again under related items.
+    expect(links("/items/fixture-sword").get("Related items") ?? []).not.toContain(
+      "/items/diagram-fixture-sword",
+    );
+    const region = hubPages(inputs, read).find((hub) => hub.page.path === "/fixture-land");
+    expect(
+      region?.page.body?.sections.find((section) => section.heading.startsWith("Relics"))?.links,
+    ).toContainEqual({ href: "/items/fixture-sword", text: "Fixture Sword" });
+    // The dialog's own markup shows the trail and the links as addresses a crawler follows.
+    const renderer = await entryRenderer("en", DEFAULT_SITE, inputs.slugs);
+    try {
+      if (wolf === undefined) throw new Error("No wolf page");
+      const html = await renderer.render(wolf);
+      for (const href of ["/", "/bestiary", "/fixture-land", "/bestiary/fixture-bat"])
+        expect(html).toContain(`href="${href}"`);
+      expect(html).toContain('aria-current="page"');
+      expect(html.match(/<h1\b/gu)).toHaveLength(1);
+    } finally {
+      renderer.dispose();
+    }
+  });
+
+  test("region titles and headings use the names people search for", async () => {
+    const { inputs } = await loadInputs(read, origin, DEFAULT_SITE, EMPTY_BOOK);
+    const velen = Schema.decodeSync(RegionId)("velen-novigrad");
+    const renamed = {
+      ...inputs,
+      entry: { ...inputs.entry, regions: inputs.entry.regions.map((r) => ({ ...r, id: velen })) },
+      search: { ...inputs.search, regions: inputs.search.regions.map(() => velen) },
+    };
+    const english = regionPage(renamed, velen, "en");
+    expect(english.head.title).toBe("Velen and Novigrad Map – Witcher 3 Interactive Map");
+    expect(english.body?.heading).toBe("Velen and Novigrad map");
+    const russian = regionPage(renamed, velen, "ru");
+    expect(russian.head.title).toBe("Велен и Новиград: карта – интерактивная карта Ведьмак 3");
+    expect(russian.body?.heading).toBe("Велен и Новиград: карта");
+    // A region without a search name keeps the game's name.
+    const fixture = regionPage(inputs, inputs.entry.regions[0]!.id, "en");
+    expect(fixture.body?.heading).toBe("Fixture Land map");
+    expect(fixture.head.title).toBe("Fixture Land Map – Witcher 3 Interactive Map");
+  });
+
+  test("hubs share a large image of their map; entries keep the small card", async () => {
+    const { inputs } = await loadInputs(read, origin, DEFAULT_SITE, EMPTY_BOOK);
+    const hubs = hubPages(inputs, read).map((hub) => hub.page);
+    const imageOf = (path: string) => hubs.find((page) => page.path === path)?.head.image;
+    expect(imageOf("/")).toBe("og/world.png");
+    expect(imageOf("/ru/bestiary")).toBe("og/world.png");
+    expect(imageOf("/fixture-land")).toBe("og/fixture-land.png");
+    const head = headTags(
+      hubs.find((page) => page.path === "/fixture-land")!,
+      origin,
+    );
+    expect(head).toContain(`<meta property="og:image" content="${origin}/og/fixture-land.png" />`);
+    expect(head).toContain('<meta property="og:image:width" content="1200" />');
+    expect(head).toContain('<meta property="og:image:height" content="630" />');
+    expect(head).toContain('<meta name="twitter:card" content="summary_large_image" />');
+    const wolf = entityPages(inputs).find((page) => page.path === "/bestiary/fixture-wolf")!;
+    expect(headTags(wolf, origin)).toContain('<meta name="twitter:card" content="summary" />');
+
+    const target = emptyDir();
+    const world = Schema.decodeUnknownSync(WorldViewFile)(read(inputs.entry.worldView!));
+    const images = new Set(hubs.flatMap((page) => page.head.image ?? []));
+    await writeShareImages(out, target, inputs.entry, world, images);
+    for (const image of images) {
+      const { width, height, format } = await sharp(join(target, image)).metadata();
+      expect({ image, width, height, format }).toEqual({
+        image,
+        width: 1200,
+        height: 630,
+        format: "png",
+      });
+    }
+    // The fixture map's land, not only the fill behind missing tiles.
+    const { channels } = await sharp(join(target, "og/fixture-land.png")).stats();
+    expect(channels.some((channel) => channel.max - channel.min > 32)).toBe(true);
+  });
+
   test("item and monster metadata match the dialog names and map counts", async () => {
     const { inputs } = await loadInputs(read, origin, DEFAULT_SITE, EMPTY_BOOK);
     const root = inputs.search.items.find((item) => item.nameStringId === "9000700")!;
@@ -500,6 +688,53 @@ describe("prerendered pages", () => {
       (section) => section.links,
     );
     expect(links?.map((link) => link.text)).toContain("Unknown monster");
+  });
+
+  test("item pages name each place with a link to its pin, and thin ones leave the index", async () => {
+    const { inputs } = await loadInputs(read, origin, DEFAULT_SITE, EMPTY_BOOK);
+    const root = inputs.search.items.find((item) => item.nameStringId === "9000700")!;
+    const page = itemPage(inputs, root, "en");
+    const places = page.body?.sections.find(
+      (section) => section.heading === "Where to find it in Fixture Land",
+    );
+    expect(places?.links.length).toBeGreaterThan(0);
+    for (const link of places?.links ?? []) {
+      const url = new URL(link.href, origin);
+      expect(url.pathname).toBe("/fixture-land");
+      expect(url.searchParams.get("sel")).toMatch(/^fixture-land\//u);
+      expect(url.searchParams.get("item")).toBe("9000700");
+      expect(link.text).toMatch(/^(?:Sold by|In|Picked from|May be in) /u);
+    }
+    expect(page.body?.intro).toEqual([page.head.description]);
+    // Fallback names come in the page's language, whichever the interface last loaded.
+    const russian = itemPage(inputs, root, "ru").body?.sections ?? [];
+    for (const link of russian.flatMap((section) => section.links))
+      if (link.href.includes("?")) expect(link.text).not.toMatch(/^(?:Sold|In|Picked|May) /u);
+
+    const renderer = await entryRenderer("en", DEFAULT_SITE, inputs.slugs);
+    try {
+      const sword = entityPages(inputs).find((each) => each.path === "/items/fixture-sword")!;
+      const entry = await renderer.render(sword);
+      // The item's card, as its row's hover card shows it.
+      expect(entry).toContain("Price");
+      const words = ownWords(sword, entry);
+      expect(words).toBeGreaterThan(0);
+      expect(ownWords(sword, `${entry}${" word".repeat(THIN_WORDS)}`)).toBe(words + THIN_WORDS);
+      const hidden = unindexed(sword);
+      expect(headTags(hidden, origin)).toContain('<meta name="robots" content="noindex" />');
+      expect(headTags(hidden, origin)).not.toContain("hreflang");
+      expect(headTags(sword, origin)).not.toContain("noindex");
+      const russian = entityPages(inputs).find((each) => each.path === "/ru/items/fixture-sword")!;
+      const unlisted = new Set([sword.path]);
+      expect(indexableAlternates(sword, unlisted)).toEqual(hidden);
+      const indexed = indexableAlternates(russian, unlisted);
+      expect(indexed.head.alternates).toEqual([{ lang: "ru", path: russian.path }]);
+      expect(headTags(indexed, origin)).toContain(
+        `hreflang="x-default" href="${origin}${russian.path}"`,
+      );
+    } finally {
+      renderer.dispose();
+    }
   });
 
   test("server dialogs use pinned slugs when removed entries still own the short names", async () => {

@@ -60,14 +60,27 @@ for (const { path, ui, item } of entries) {
   });
 }
 
+test("a thin item leaves no robots directive on the map after closing", async ({ page }) => {
+  await page.goto("/items/fixture-letter");
+  await expect(page.locator("#atlas-entry")).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toBeVisible();
+  const robots = page.locator('meta[name="robots"]');
+  await expect(robots).toHaveAttribute("content", "noindex");
+  await expect(page.locator("link[hreflang]")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+    "href",
+    origin + "/fixture-land",
+  );
+  await expect(robots).toHaveCount(0);
+});
+
 test("a region's guide is a tab of the left panel, and its entries open over the map", async ({
   page,
 }) => {
   const errors = watchErrors(page);
   await page.goto("/fixture-land?x=120&y=-40&res=1");
-  await expect(page).toHaveTitle(
-    fill(en.app.titlePart, { part: "Fixture Land map", rest: en.app.title }),
-  );
+  await expect(page).toHaveTitle(fill(en.seo.region.title, { region: "Fixture Land" }));
   await page.getByRole("tab", { name: en.seo.guide.tab }).click();
   const guide = page.getByRole("heading", { name: "Fixture Land map", level: 2 });
   await expect(guide).toBeVisible();
@@ -251,6 +264,7 @@ test("the sitemaps list each page once, with reciprocal alternates and its own c
   const maps = [...index.matchAll(/<loc>([^<]+)<\/loc>/gu)].map((match) => match[1] ?? "");
   expect(maps.length).toBeGreaterThan(1);
   const urls = new Set<string>();
+  const targets = new Set<string>();
   for (const map of maps) {
     const xml = await (await request.get(new URL(map).pathname)).text();
     for (const row of xml.matchAll(/<url>([\s\S]*?)<\/url>/gu)) {
@@ -269,8 +283,12 @@ test("the sitemaps list each page once, with reciprocal alternates and its own c
         alternates.some(([, href]) => href === url),
         url,
       ).toBe(true);
-      for (const [lang, href] of alternates)
+      expect(html).not.toContain('content="noindex"');
+      for (const [lang, href] of alternates) {
         expect(html).toContain(`hreflang="${lang}" href="${href}"`);
+        targets.add(href ?? "");
+      }
     }
   }
+  for (const target of targets) expect(urls.has(target), target).toBe(true);
 });

@@ -21,6 +21,8 @@ export function MonsterDialog(props: {
   readonly onClose: () => void;
   // Once the entry shows, in the commit that shows it: the server's copy of it may go.
   readonly onShown?: (() => void) | undefined;
+  // Under the entry: its trail and links (src/seo/EntryDialog.tsx).
+  readonly children?: ReactNode;
 }): ReactNode {
   const { t } = useTranslation();
   const title = useRef<HTMLHeadingElement>(null);
@@ -75,6 +77,7 @@ export function MonsterDialog(props: {
               onMap={() => props.onMap(entry.id)}
               titled
             />
+            {props.children}
           </Suspense>
         )}
       </div>

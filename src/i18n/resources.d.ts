@@ -1175,14 +1175,32 @@ export default interface Resources {
         "items": "Items"
       },
       "count": {
+        "entries_one": "{{number}} entry",
+        "entries_other": "{{number}} entries",
+        "items_one": "{{number}} item",
+        "items_other": "{{number}} items",
         "monsters_one": "{{number}} monster type",
         "monsters_other": "{{number}} monster types",
         "places_one": "{{number}} place",
         "places_other": "{{number}} places",
         "quests_one": "{{number}} quest",
         "quests_other": "{{number}} quests",
+        "regions_one": "{{number}} region",
+        "regions_other": "{{number}} regions",
         "spots_one": "{{number}} place",
         "spots_other": "{{number}} places"
+      },
+      "entry": {
+        "craftedBy": "Crafted from",
+        "crafts": "Crafts",
+        "droppedBy": "Dropped by",
+        "drops": "Drops",
+        "kin": "Other {{family}}",
+        "kinNoFamily": "Other bestiary entries",
+        "more": "More about {{name}}",
+        "regions": "Regions",
+        "related": "Related items",
+        "weakTo": "Weak to"
       },
       "follow": "Go to {{text}} from {{scope}}",
       "followSection": "Go to {{text}} from {{scope}} — {{section}}",
@@ -1190,8 +1208,38 @@ export default interface Resources {
         "tab": "Guide"
       },
       "home": {
-        "description": "An interactive map of The Witcher 3: Wild Hunt and its expansions, read from the game's own files: every signpost, treasure, merchant, monster, Gwent player and quest, with a bestiary and item sources.",
-        "title": "Interactive map of The Witcher 3"
+        "data": {
+          "heading": "Built from the game files",
+          "text": "The atlas's extractor reads the map, quests, merchants, loot and interiors from game version {{build}}. The About page explains what it reads and how to use the map."
+        },
+        "description": "Explore The Witcher 3 map, including Hearts of Stone and Blood and Wine. Find quests, monsters and gear, and track progress from your save.",
+        "entries": {
+          "heading": "Bestiary and items",
+          "text": "Look up a monster’s weaknesses in the bestiary and check its known locations and contracts. Open an item to see known sources such as containers, merchants, monster drops and crafting recipes. Use “Gear for my level” to compare weapons and armour for your level."
+        },
+        "explore": {
+          "heading": "Find your way",
+          "text": "Filter pins by type or select a quest to see its objectives on the map. Open a building or cave with a floor plan to see the pins inside. You can switch floors to check a cellar or an upper storey. Mark places as you go and the atlas keeps your progress in this browser."
+        },
+        "heading": "The Witcher 3 interactive map",
+        "intro": "Explore The Witcher 3: Wild Hunt and both expansions, Hearts of Stone and Blood and Wine. Choose a region to see signposts, treasure chests, merchants, monster nests, Gwent players and quest starts. The atlas reads these locations from the game files. The map is free, with no limit on how many places you can mark.",
+        "regionAbout": {
+          "island-of-mist": "Geralt sails to the Isle of Mists from Skellige.",
+          "kaer-morhen": "Kaer Morhen, the witchers' keep, and the valley around it.",
+          "skellige": "Search the islands of Skellige for monster nests, or head out to sea for shipwrecks and smugglers’ caches.",
+          "spiral": "Geralt travels between worlds through a series of portals.",
+          "toussaint": "The duchy of Toussaint from the Blood and Wine expansion, with Beauclair, its vineyards and the Land of a Thousand Fables.",
+          "velen-novigrad": "Velen and Novigrad share one map, from Crow’s Perch and Crookback Bog to Oxenfurt and the Novigrad docks.",
+          "vizima": "The royal palace in Vizima, where Emperor Emhyr receives Geralt.",
+          "white-orchard": "White Orchard, the prologue region, with its village, the Nilfgaardian garrison and the first griffin hunt."
+        },
+        "regionCounts": "On the map: {{places}}, {{quests}} and {{monsters}}.",
+        "save": {
+          "heading": "Your own save, read in the browser",
+          "text": "Import a save file to see Geralt’s last saved position, level, inventory and Gwent collection. The atlas can also mark places you’ve visited and quests you’ve completed. Link your save folder in a supported browser to update the map when the game saves. Your browser reads the files locally and never uploads them."
+        },
+        "title": "Witcher 3 Interactive Map – All Regions, Quests and Monsters",
+        "totals": "The map covers {{regions}} with {{places}} and {{quests}}. The bestiary has {{entries}}, and the item catalogue lists {{items}}."
       },
       "index": {
         "bestiary": {
@@ -1211,9 +1259,21 @@ export default interface Resources {
       "item": {
         "description": "Where to find {{name}} in The Witcher 3: {{category}}{{level}}. {{where}}, with every place on the interactive map.",
         "descriptionNoCategory": "Where to find {{name}} in The Witcher 3. {{where}}, with every place on the interactive map.",
+        "how": {
+          "found": "In {{place}}",
+          "may": "May be in {{place}}",
+          "picked": "Picked from {{place}}",
+          "random": "May be won from {{place}}",
+          "sold": "Sold by {{place}}",
+          "won": "Won from {{place}}"
+        },
         "level_part": ", level {{level}}",
+        "near": "{{place}} near {{near}}",
         "noMap": "{{name}} in The Witcher 3: Wild Hunt. The atlas has no mapped sources for this item.",
         "noMapTitle": "{{name}} – item",
+        "placesAll_one": "{{number}} place in all; the map shows it.",
+        "placesAll_other": "{{number}} places in all; the map shows every one.",
+        "placesIn": "Where to find it in {{region}}",
         "title": "{{name}} – where to find"
       },
       "monster": {
@@ -1228,9 +1288,22 @@ export default interface Resources {
         "description": "Interactive map of {{region}} in The Witcher 3: Wild Hunt with {{places}}, {{quests}} and {{monsters}}. Signposts, treasure, merchants and Gwent players, all read from the game files.",
         "heading": "{{region}} map",
         "intro": "Every signpost, treasure, merchant, monster and quest start in {{region}}, read from The Witcher 3: Wild Hunt's own game files. Open the map to filter pins, follow quests and mark what you have found.",
+        "items": "Relics and witcher gear in {{region}}",
         "monsters": "Monsters of {{region}}",
+        "others": "Other regions",
         "places": "Places in {{region}}",
-        "quests": "Quests that start in {{region}}"
+        "quests": "Quests that start in {{region}}",
+        "title": "{{region}} Map – Witcher 3 Interactive Map"
+      },
+      "regionName": {
+        "island-of-mist": "Isle of Mists",
+        "kaer-morhen": "Kaer Morhen",
+        "skellige": "Skellige",
+        "spiral": "Spiral",
+        "toussaint": "Toussaint",
+        "velen-novigrad": "Velen and Novigrad",
+        "vizima": "Royal Palace in Vizima",
+        "white-orchard": "White Orchard"
       },
       "regionSpawns": "{{region}}: {{spawns}}"
     },

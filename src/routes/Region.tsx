@@ -2461,6 +2461,16 @@ function RegionPage(): ReactNode {
                       params: { region: other },
                       search: parseRegionSearch({ item: itemParam(name) }),
                     }),
+                  onFollow: (href) => {
+                    const address = parseEntityPath(href, site);
+                    if (address === undefined) {
+                      router.history.push(href);
+                      return;
+                    }
+                    const key = entityKey(address.type, address.slug);
+                    rememberEntityRegion(key, id);
+                    setSearch({ entity: key });
+                  },
                   onClose: closeEntry,
                 }}
                 onShown={releaseServerEntry}

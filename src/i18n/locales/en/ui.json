@@ -1209,7 +1209,10 @@
       "intro": "Every signpost, treasure, merchant, monster and quest start in {{region}}, read from The Witcher 3: Wild Hunt's own game files. Open the map to filter pins, follow quests and mark what you have found.",
       "places": "Places in {{region}}",
       "quests": "Quests that start in {{region}}",
-      "monsters": "Monsters of {{region}}"
+      "monsters": "Monsters of {{region}}",
+      "title": "{{region}} Map – Witcher 3 Interactive Map",
+      "items": "Relics and witcher gear in {{region}}",
+      "others": "Other regions"
     },
     "monster": {
       "title": "{{name}} – weaknesses and locations",
@@ -1224,7 +1227,19 @@
       "description": "Where to find {{name}} in The Witcher 3: {{category}}{{level}}. {{where}}, with every place on the interactive map.",
       "level_part": ", level {{level}}",
       "noMapTitle": "{{name}} – item",
-      "noMap": "{{name}} in The Witcher 3: Wild Hunt. The atlas has no mapped sources for this item."
+      "noMap": "{{name}} in The Witcher 3: Wild Hunt. The atlas has no mapped sources for this item.",
+      "placesIn": "Where to find it in {{region}}",
+      "placesAll_one": "{{number}} place in all; the map shows it.",
+      "placesAll_other": "{{number}} places in all; the map shows every one.",
+      "near": "{{place}} near {{near}}",
+      "how": {
+        "sold": "Sold by {{place}}",
+        "found": "In {{place}}",
+        "picked": "Picked from {{place}}",
+        "may": "May be in {{place}}",
+        "won": "Won from {{place}}",
+        "random": "May be won from {{place}}"
+      }
     },
     "count": {
       "places_one": "{{number}} place",
@@ -1234,7 +1249,13 @@
       "monsters_one": "{{number}} monster type",
       "monsters_other": "{{number}} monster types",
       "spots_one": "{{number}} place",
-      "spots_other": "{{number}} places"
+      "spots_other": "{{number}} places",
+      "regions_one": "{{number}} region",
+      "regions_other": "{{number}} regions",
+      "entries_one": "{{number}} entry",
+      "entries_other": "{{number}} entries",
+      "items_one": "{{number}} item",
+      "items_other": "{{number}} items"
     },
     "regionSpawns": "{{region}}: {{spawns}}",
     "breadcrumb": {
@@ -1245,8 +1266,38 @@
     "follow": "Go to {{text}} from {{scope}}",
     "followSection": "Go to {{text}} from {{scope}} — {{section}}",
     "home": {
-      "title": "Interactive map of The Witcher 3",
-      "description": "An interactive map of The Witcher 3: Wild Hunt and its expansions, read from the game's own files: every signpost, treasure, merchant, monster, Gwent player and quest, with a bestiary and item sources."
+      "title": "Witcher 3 Interactive Map – All Regions, Quests and Monsters",
+      "description": "Explore The Witcher 3 map, including Hearts of Stone and Blood and Wine. Find quests, monsters and gear, and track progress from your save.",
+      "heading": "The Witcher 3 interactive map",
+      "intro": "Explore The Witcher 3: Wild Hunt and both expansions, Hearts of Stone and Blood and Wine. Choose a region to see signposts, treasure chests, merchants, monster nests, Gwent players and quest starts. The atlas reads these locations from the game files. The map is free, with no limit on how many places you can mark.",
+      "totals": "The map covers {{regions}} with {{places}} and {{quests}}. The bestiary has {{entries}}, and the item catalogue lists {{items}}.",
+      "regionCounts": "On the map: {{places}}, {{quests}} and {{monsters}}.",
+      "regionAbout": {
+        "velen-novigrad": "Velen and Novigrad share one map, from Crow’s Perch and Crookback Bog to Oxenfurt and the Novigrad docks.",
+        "skellige": "Search the islands of Skellige for monster nests, or head out to sea for shipwrecks and smugglers’ caches.",
+        "toussaint": "The duchy of Toussaint from the Blood and Wine expansion, with Beauclair, its vineyards and the Land of a Thousand Fables.",
+        "white-orchard": "White Orchard, the prologue region, with its village, the Nilfgaardian garrison and the first griffin hunt.",
+        "kaer-morhen": "Kaer Morhen, the witchers' keep, and the valley around it.",
+        "island-of-mist": "Geralt sails to the Isle of Mists from Skellige.",
+        "spiral": "Geralt travels between worlds through a series of portals.",
+        "vizima": "The royal palace in Vizima, where Emperor Emhyr receives Geralt."
+      },
+      "explore": {
+        "heading": "Find your way",
+        "text": "Filter pins by type or select a quest to see its objectives on the map. Open a building or cave with a floor plan to see the pins inside. You can switch floors to check a cellar or an upper storey. Mark places as you go and the atlas keeps your progress in this browser."
+      },
+      "entries": {
+        "heading": "Bestiary and items",
+        "text": "Look up a monster’s weaknesses in the bestiary and check its known locations and contracts. Open an item to see known sources such as containers, merchants, monster drops and crafting recipes. Use “Gear for my level” to compare weapons and armour for your level."
+      },
+      "save": {
+        "heading": "Your own save, read in the browser",
+        "text": "Import a save file to see Geralt’s last saved position, level, inventory and Gwent collection. The atlas can also mark places you’ve visited and quests you’ve completed. Link your save folder in a supported browser to update the map when the game saves. Your browser reads the files locally and never uploads them."
+      },
+      "data": {
+        "heading": "Built from the game files",
+        "text": "The atlas's extractor reads the map, quests, merchants, loot and interiors from game version {{build}}. The About page explains what it reads and how to use the map."
+      }
     },
     "about": {
       "description": "How The Witcher 3 Atlas is made: what it reads from the game's files, which game build it shows and how to use its map."
@@ -1268,6 +1319,28 @@
     },
     "guide": {
       "tab": "Guide"
+    },
+    "regionName": {
+      "velen-novigrad": "Velen and Novigrad",
+      "skellige": "Skellige",
+      "toussaint": "Toussaint",
+      "white-orchard": "White Orchard",
+      "kaer-morhen": "Kaer Morhen",
+      "island-of-mist": "Isle of Mists",
+      "spiral": "Spiral",
+      "vizima": "Royal Palace in Vizima"
+    },
+    "entry": {
+      "more": "More about {{name}}",
+      "regions": "Regions",
+      "weakTo": "Weak to",
+      "drops": "Drops",
+      "kin": "Other {{family}}",
+      "kinNoFamily": "Other bestiary entries",
+      "craftedBy": "Crafted from",
+      "crafts": "Crafts",
+      "droppedBy": "Dropped by",
+      "related": "Related items"
     }
   }
 }
