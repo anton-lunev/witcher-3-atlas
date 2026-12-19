@@ -19,7 +19,7 @@ The owner signs in. Since 2026-12-18 an agent may deploy when the owner asks. CI
 1. To turn off usage metrics, set `WRANGLER_SEND_METRICS=false` before signing in or deploying. In PowerShell, run `$env:WRANGLER_SEND_METRICS = "false"`. Wrangler 4.171.1 checks this variable before its configuration and cached permission. `DO_NOT_TRACK=1` also turns off usage metrics.
 2. Run `pnpm exec wrangler login` once.
 3. Run `pnpm run extract --game-root "<game root>"` to generate the data.
-4. Set `ATLAS_SITE_ORIGIN` to the deployed origin, `https://<name>.<account subdomain>.workers.dev` or a custom domain. The build writes it into canonical links, sitemaps and `robots.txt`, and the deploy refuses the placeholder `https://atlas.example` and origins without `https`. In PowerShell, run `$env:ATLAS_SITE_ORIGIN = "https://<origin>"`. Set `ATLAS_WEB_ANALYTICS_TOKEN` to the site's Cloudflare Web Analytics token, 32 hex characters, to count visits; the build puts the beacon on every page, and without it `validate-dist --deploy` warns that no page carries one. In PowerShell, run `$env:ATLAS_WEB_ANALYTICS_TOKEN = "<token>"`.
+4. Set `ATLAS_SITE_ORIGIN` to the deployed origin, `https://<name>.<account subdomain>.workers.dev` or a custom domain. The build writes it into canonical links, sitemaps and `robots.txt`, and the deploy refuses the placeholder `https://atlas.example` and origins without `https`. In PowerShell, run `$env:ATLAS_SITE_ORIGIN = "https://<origin>"`. Set `ATLAS_WEB_ANALYTICS_TOKEN` to the site's Cloudflare Web Analytics token, 32 hex characters, to count visits; the build puts the beacon on every page, and without it `validate-dist --deploy` warns that no page carries one. In PowerShell, run `$env:ATLAS_WEB_ANALYTICS_TOKEN = "<token>"`. The token for `witcher3-map.antonylunev.workers.dev` is `6378deebde6743d28e70b7eb9e9ffa37` (public: it ships in every page; owner asked for analytics on 2026-12-18).
 5. To let search engines learn of changed pages through IndexNow, set `ATLAS_INDEXNOW_KEY` to the site's key: 8 to 128 letters `a`–`z` and `A`–`Z`, digits or hyphens. The build writes it to `/<key>.txt`, the file IndexNow checks. Keep the same key from one deployment to the next. In PowerShell, run `$env:ATLAS_INDEXNOW_KEY = "<key>"`.
 6. To check the origin and Worker name before publishing, optionally run `pnpm run build` followed by `node tools/validate-dist.ts --deploy`.
 7. Run `pnpm run deploy` to build, validate and publish the atlas.
@@ -67,6 +67,7 @@ On the first deployment (2026-12-18) a missing tile came back as `404` with `Con
 | 2026-12-18 | 5.0.0.1145604 | https://witcher3-map.antonylunev.workers.dev | 186cf98b |
 | 2026-12-18 | 5.0.0.1145604 | https://witcher3-map.antonylunev.workers.dev | ab0a9a31 |
 | 2026-12-18 | 5.0.0.1145604 | https://witcher3-map.antonylunev.workers.dev | 5a9fa8c6 |
+| 2026-12-18 | 5.0.0.1145604 | https://witcher3-map.antonylunev.workers.dev | 5c6d64b3 |
 
 Roadmap Task 7 uses this origin for its by-hand folder check.
 
