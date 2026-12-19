@@ -28,7 +28,7 @@ export const PageHead = Schema.Struct({
 export type PageHead = typeof PageHead.Type;
 
 export const PageBody = Schema.Struct({
-  kind: Schema.Literals(["region", "index"]),
+  kind: Schema.Literals(["home", "region", "index"]),
   heading: Schema.String,
   intro: Schema.Array(Schema.String),
   facts: Schema.Array(Schema.Struct({ label: Schema.String, value: Schema.String })),

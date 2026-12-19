@@ -56,7 +56,7 @@ export function SeoArticle(props: {
   }
   return (
     <article className={props.plain === true ? "grid gap-4" : ARTICLE} data-seo-article={body.kind}>
-      {props.plain === true ? null : (
+      {props.plain === true || body.breadcrumbs.length < 2 ? null : (
         <nav aria-label={t("seo.breadcrumb.home")}>
           <ol className="flex flex-wrap items-center gap-1 text-w3-sub">
             {body.breadcrumbs.map((crumb, at) => (

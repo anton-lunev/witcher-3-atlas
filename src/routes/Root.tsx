@@ -73,10 +73,14 @@ export function Root(): ReactNode {
   // An open entry names the page in its own top heading.
   const ownHeading = useLocation({ select: (location) => location.search.entity !== undefined });
   const hydrated = useHydrated();
-  // A type's index heads its page itself, as a region's guide does until the map replaces it.
+  // Home and a type's index head their pages themselves, as a region's guide does until the map
+  // replaces it.
   const page = usePage(useLocation({ select: publicPath }), hydrated || !ownHeading);
   usePageHead(page, page?.body?.kind !== "region");
-  const ownPage = page?.body?.kind === "index" || (page?.body !== undefined && !hydrated);
+  const ownPage =
+    page?.body?.kind === "index" ||
+    page?.body?.kind === "home" ||
+    (page?.body !== undefined && !hydrated);
   const AppTitle = ownHeading || ownPage ? "p" : "h1";
   return (
     <GameUiProvider>

@@ -734,6 +734,44 @@ test("an agent reads the bestiary index and goes home from it", async () => {
   expect(document.title).toBe("Fixture About");
 });
 
+test("an agent reads the home page's guide and opens a region from its link", async () => {
+  serve({
+    ...FILES,
+    "/pages/index.json": {
+      path: "/",
+      head: { title: "Fixture Home", description: "Home", lang: "en", alternates: [], jsonLd: [] },
+      body: {
+        kind: "home",
+        heading: en.seo.home.heading,
+        intro: ["Fixture intro."],
+        facts: [],
+        sections: [
+          {
+            heading: "Fixture Land",
+            text: "Fixture Land text.",
+            links: [{ href: "/fixture-land", text: "Fixture Land map" }],
+          },
+        ],
+        breadcrumbs: [],
+      },
+    },
+  });
+  await openApp("/");
+  await expect
+    .element(page.getByRole("heading", { level: 1, name: en.seo.home.heading }))
+    .toBeVisible();
+  // The home page's own heading replaces the app's hidden one.
+  expect(document.querySelectorAll("h1")).toHaveLength(1);
+  const region = fill(en.seo.followSection, {
+    text: "Fixture Land map",
+    section: "Fixture Land",
+    scope: en.seo.home.heading,
+  });
+  expectNames(region);
+  await press(region);
+  await expect.poll(() => location.pathname).toBe("/fixture-land");
+});
+
 test("an agent can distinguish two entries with the same name in one index section", async () => {
   const index = seoPage("/bestiary", "index", "Bestiary");
   index.body.sections[0]!.links.push({ href: "/bestiary/fixture-wolf-2", text: "Fixture Wolf" });

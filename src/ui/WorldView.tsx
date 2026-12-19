@@ -314,6 +314,8 @@ export function WorldView(props: {
   readonly file: WorldViewFile;
   readonly regions: ReadonlyArray<Region>;
   readonly strings: StringsFile | undefined;
+  // The home page's text, below the regions: under the stage, or under a phone's region list.
+  readonly guide?: ReactNode;
 }): ReactNode {
   const { t, i18n } = useTranslation();
   const ratio = usePixelRatio();
@@ -505,6 +507,11 @@ export function WorldView(props: {
             items={places}
             completion={completion}
           />
+        </div>
+      ) : null}
+      {props.guide}
+      {small || !hydrated ? (
+        <div className={hydrated ? "contents" : "contents sm:hidden"}>
           <Attribution data-world-list className="m-2.5 self-start" />
         </div>
       ) : null}

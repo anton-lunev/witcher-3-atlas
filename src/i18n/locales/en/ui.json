@@ -1220,7 +1220,13 @@
       "monsters_one": "{{number}} monster type",
       "monsters_other": "{{number}} monster types",
       "spots_one": "{{number}} place",
-      "spots_other": "{{number}} places"
+      "spots_other": "{{number}} places",
+      "regions_one": "{{number}} region",
+      "regions_other": "{{number}} regions",
+      "entries_one": "{{number}} entry",
+      "entries_other": "{{number}} entries",
+      "items_one": "{{number}} item",
+      "items_other": "{{number}} items"
     },
     "regionSpawns": "{{region}}: {{spawns}}",
     "breadcrumb": {
@@ -1231,8 +1237,38 @@
     "follow": "Go to {{text}} from {{scope}}",
     "followSection": "Go to {{text}} from {{scope}} — {{section}}",
     "home": {
-      "title": "Interactive map of The Witcher 3",
-      "description": "An interactive map of The Witcher 3: Wild Hunt and its expansions, read from the game's own files: every signpost, treasure, merchant, monster, Gwent player and quest, with a bestiary and item sources."
+      "title": "Witcher 3 Interactive Map – All Regions, Quests and Monsters",
+      "description": "Interactive Witcher 3 map read from the game files: every region, interior floor, quest, item and monster, and your own save read in your browser.",
+      "heading": "The Witcher 3 interactive map",
+      "intro": "A free interactive map of The Witcher 3: Wild Hunt with both expansions, Hearts of Stone and Blood and Wine. Every signpost, treasure chest, merchant, monster nest, Gwent player and quest start is read from the game's own files rather than copied from other maps or guides, so there is no cap on markers and nothing to pay for.",
+      "totals": "It covers {{regions}} with {{places}} and {{quests}}, a bestiary of {{entries}} and {{items}} with every place to find, buy or craft them.",
+      "regionCounts": "On the map: {{places}}, {{quests}} and {{monsters}}.",
+      "regionAbout": {
+        "velen-novigrad": "The war-torn marshes of Velen and the free city of Novigrad share one map, the largest in the game, from Crow's Perch and Crookback Bog to Oxenfurt and the Novigrad docks.",
+        "skellige": "The Skellige Isles: Ard Skellig, An Skellig, Spikeroog, Hindarsfjall, Faroe and Undvik, with shipwrecks, smugglers' caches and monster nests out on the water.",
+        "toussaint": "The duchy of Toussaint from the Blood and Wine expansion, with Beauclair, its vineyards and the Land of a Thousand Fables.",
+        "white-orchard": "White Orchard, the prologue region, with its village, the Nilfgaardian garrison and the first griffin hunt.",
+        "kaer-morhen": "Kaer Morhen, the witchers' keep, and the valley around it.",
+        "island-of-mist": "The Isle of Mists, which the story reaches by boat from Skellige.",
+        "spiral": "The Spiral, a world beyond this one that the story visits briefly.",
+        "vizima": "The royal palace in Vizima, where Emperor Emhyr receives Geralt."
+      },
+      "explore": {
+        "heading": "Find your way",
+        "text": "Filter pins by type, follow a quest from its start to each objective, and open a monster's or an item's full entry over the map. Buildings with more than one floor show each floor where it stands, so cellars, towers and upper storeys get their own pins. Mark what you have found, and the atlas keeps your progress in this browser."
+      },
+      "entries": {
+        "heading": "Bestiary and items",
+        "text": "The bestiary lists every monster with its weaknesses, spawn points and contracts. Every item names the places to find, buy or craft it: containers, merchants, monster drops and recipes. Gear for my level lists the best weapons and armour you can reach on the map for your level."
+      },
+      "save": {
+        "heading": "Your own save, read in the browser",
+        "text": "Choose a save file from the game and the atlas marks the places you have found and the quests you have finished, shows your level, your Gwent collection and what you carry, and puts you on the map. Your browser reads the file in the page: it is never uploaded, and nothing leaves your device."
+      },
+      "data": {
+        "heading": "Built from the game files",
+        "text": "The atlas's extractor reads the map, quests, merchants, loot and interiors from game version {{build}}. The About page explains what it reads and how to use the map."
+      }
     },
     "about": {
       "description": "How The Witcher 3 Atlas is made: what it reads from the game's files, which game build it shows and how to use its map."

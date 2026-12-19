@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useRegionIntent } from "../ui/prepare.ts";
-import { Link } from "@tanstack/react-router";
+import { Link, useLocation, useRouter } from "@tanstack/react-router";
 import { Button } from "../components/ui/button.tsx";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -14,7 +14,10 @@ import {
   worldViewAtom,
 } from "../data/atlas-data.ts";
 import { regionName } from "../data/names.ts";
-import { seedAtom } from "../seo/page-atoms.ts";
+import { seedAtom, usePage } from "../seo/page-atoms.ts";
+import type { PageBody } from "../seo/page-data.ts";
+import { SeoArticle } from "../seo/SeoArticle.tsx";
+import { publicPath } from "../seo/site-rewrite.ts";
 import { PAGE_GUTTER, PAGE_HEADING, QUIET_TEXT } from "../ui/classes.ts";
 import { MessagePanel } from "../ui/MessagePanel.tsx";
 import { WorldView } from "../ui/WorldView.tsx";
@@ -32,11 +35,13 @@ export function Home(): ReactNode {
   const loadedStrings = successOf(strings) ?? seed?.strings;
   const world = successOf(worldView) ?? seed?.world;
   const failed = isSettledFailure(entry);
+  const page = usePage(useLocation({ select: publicPath }), true);
+  const guide = page?.body?.kind === "home" ? <HomeGuide body={page.body} /> : null;
   if (
     regions !== undefined &&
     world?.hubs.some((hub) => regions.some((region) => region.id === hub.region))
   ) {
-    return <WorldView file={world} regions={regions} strings={loadedStrings} />;
+    return <WorldView file={world} regions={regions} strings={loadedStrings} guide={guide} />;
   }
   // Nothing until the page knows which of its two forms it shows, so neither flashes.
   if (
@@ -72,6 +77,25 @@ export function Home(): ReactNode {
           </ul>
         </>
       )}
+      {guide}
+    </div>
+  );
+}
+
+// What the map covers and what a visitor can do with it, under the region picker: the home page's
+// heading and its text for a reader who has not opened a region yet.
+function HomeGuide(props: { readonly body: PageBody }): ReactNode {
+  const router = useRouter();
+  return (
+    <div className="flex shrink-0 justify-center px-2.5 pt-5 pb-12">
+      <SeoArticle
+        body={props.body}
+        headingLevel={1}
+        onFollow={(href) => {
+          router.history.push(href);
+          return true;
+        }}
+      />
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
-import { indexPage, itemPage, monsterPage } from "../src/seo/build-pages.ts";
+import { homePage, indexPage, itemPage, monsterPage } from "../src/seo/build-pages.ts";
 import {
   entityPages,
   entryRenderer,
@@ -471,6 +471,41 @@ describe("prerendered pages", () => {
     } finally {
       renderer.dispose();
     }
+  });
+
+  test("the home page names the map in its heading and title, and links every region and hub", async () => {
+    const { inputs } = await loadInputs(read, origin, DEFAULT_SITE, EMPTY_BOOK);
+    const home = homePage(inputs, "en");
+    expect(home.head.title).toContain("Witcher 3 Interactive Map");
+    expect(home.head.description.length).toBeLessThanOrEqual(155);
+    expect(home.head.description).not.toContain("…");
+    expect(home.body?.heading).toContain("The Witcher 3 interactive map");
+    const links = home.body?.sections.flatMap((section) => section.links) ?? [];
+    for (const href of ["/fixture-land", "/bestiary", "/items", "/about"])
+      expect(links.map((link) => link.href)).toContain(href);
+    expect(links.every((link) => !link.href.includes("?"))).toBe(true);
+    const website = home.head.jsonLd.find((data) => data["@type"] === "WebSite");
+    expect(website).toMatchObject({ name: "The Witcher 3 Atlas", url: `${origin}/` });
+    // The site has no address that searches, so no SearchAction is offered.
+    expect(JSON.stringify(home.head.jsonLd)).not.toContain("SearchAction");
+    const russian = homePage(inputs, "ru");
+    expect(russian.path).toBe("/ru");
+    expect(russian.body?.heading).toBe("Интерактивная карта «Ведьмак 3»");
+    expect(russian.body?.sections.flatMap((section) => section.links)).toContainEqual(
+      expect.objectContaining({ href: "/ru/fixture-land" }),
+    );
+    const hub = hubPages(inputs, read).find((each) => each.page.path === "/");
+    if (hub === undefined) throw new Error("No home page");
+    const { root } = await renderHub(hub, DEFAULT_SITE);
+    expect(root.match(/<h1\b[^>]*>(.*?)<\/h1>/u)?.[1]).toBe("The Witcher 3 interactive map");
+    expect(root).toContain('href="/fixture-land"');
+    expect(root).toContain('href="/bestiary"');
+    const words = root
+      .replaceAll(/<[^>]+>/gu, " ")
+      .split(/\s+/u)
+      .filter((word) => /\p{L}/u.test(word));
+    // One fixture region; the real eight bring it to 300–600 words.
+    expect(words.length).toBeGreaterThan(200);
   });
 
   test("item and monster metadata match the dialog names and map counts", async () => {

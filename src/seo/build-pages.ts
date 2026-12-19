@@ -1,5 +1,5 @@
 // No browser import: the prerender bundle runs this in Node.
-import i18next from "i18next";
+import i18next, { type TFunction } from "i18next";
 import { namedItemText, plainGameText, textOf } from "../data/names.ts";
 import type {
   AtlasEntry,
@@ -172,9 +172,150 @@ function hubPage(
   };
 }
 
+// The atlas's own words for a region, where it has them; a region a later build adds has none.
+// Literal keys, so the translation checks see each one used.
+function regionAbout(t: TFunction, id: string): string | undefined {
+  switch (id) {
+    case "velen-novigrad":
+      return t("seo.home.regionAbout.velen-novigrad");
+    case "skellige":
+      return t("seo.home.regionAbout.skellige");
+    case "toussaint":
+      return t("seo.home.regionAbout.toussaint");
+    case "white-orchard":
+      return t("seo.home.regionAbout.white-orchard");
+    case "kaer-morhen":
+      return t("seo.home.regionAbout.kaer-morhen");
+    case "island-of-mist":
+      return t("seo.home.regionAbout.island-of-mist");
+    case "spiral":
+      return t("seo.home.regionAbout.spiral");
+    case "vizima":
+      return t("seo.home.regionAbout.vizima");
+    default:
+      return undefined;
+  }
+}
+
+function regionCounts(inputs: SeoInputs, id: RegionId) {
+  const at = inputs.search.regions.indexOf(id);
+  return {
+    spots: inputs.search.spots.filter((spot) => spot.region === at),
+    quests: inputs.search.quests.filter((quest) => quest.region === at),
+    monsters: (inputs.search.monsters ?? []).filter((monster) =>
+      monster.spawns.some((spawn) => spawn.region === at),
+    ),
+  };
+}
+
+function countTexts(lang: Locale, counts: { places: number; quests: number; monsters: number }) {
+  const t = i18next.getFixedT(lang);
+  const number = (value: number) => formatNumber(value, lang);
+  return {
+    places: t("seo.count.places", { count: counts.places, number: number(counts.places) }),
+    quests: t("seo.count.quests", { count: counts.quests, number: number(counts.quests) }),
+    monsters: t("seo.count.monsters", { count: counts.monsters, number: number(counts.monsters) }),
+  };
+}
+
 export function homePage(inputs: SeoInputs, lang: Locale): SeoPage {
   const t = i18next.getFixedT(lang);
-  return hubPage(inputs, lang, "/", t("seo.home.title"), t("seo.home.description"));
+  const strings = inputs.strings[lang];
+  const number = (value: number) => formatNumber(value, lang);
+  const path = localePath(lang, "/", inputs.site);
+  const title = t("seo.home.title");
+  // The largest maps first, as a reader looks for them.
+  const regions = inputs.entry.regions
+    .map((region) => ({ region, ...regionCounts(inputs, region.id) }))
+    .toSorted((a, b) => b.spots.length - a.spots.length)
+    .map(({ region, spots, quests, monsters }) => {
+      const name = seoRegionName(region, strings, lang);
+      const counts = countTexts(lang, {
+        places: spots.length,
+        quests: quests.length,
+        monsters: monsters.length,
+      });
+      const about = regionAbout(t, region.id);
+      return {
+        heading: name,
+        text: [about, t("seo.home.regionCounts", counts)]
+          .filter((each) => each !== undefined)
+          .join(" "),
+        links: [
+          {
+            href: localePath(lang, `/${region.id}`, inputs.site),
+            text: t("seo.region.heading", { region: name }),
+          },
+        ],
+      };
+    });
+  const published = publishedTypes(inputs.site);
+  const totals = {
+    regions: t("seo.count.regions", {
+      count: inputs.entry.regions.length,
+      number: number(inputs.entry.regions.length),
+    }),
+    places: t("seo.count.places", {
+      count: inputs.search.spots.length,
+      number: number(inputs.search.spots.length),
+    }),
+    quests: t("seo.count.quests", {
+      count: inputs.search.quests.length,
+      number: number(inputs.search.quests.length),
+    }),
+    entries: t("seo.count.entries", {
+      count: inputs.bestiary.entries.length,
+      number: number(inputs.bestiary.entries.length),
+    }),
+    items: t("seo.count.items", {
+      count: inputs.search.items.length,
+      number: number(inputs.search.items.length),
+    }),
+  };
+  const website = {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: t("app.title"),
+    alternateName: t("seo.home.heading"),
+    url: `${inputs.origin}${path}`,
+    inLanguage: lang,
+  };
+  return {
+    path,
+    head: {
+      title,
+      description: clip(t("seo.home.description")),
+      lang,
+      alternates: alternates(inputs, "/"),
+      jsonLd: [website, webPage(inputs, lang, title, path)],
+    },
+    body: {
+      kind: "home",
+      heading: t("seo.home.heading"),
+      intro: [t("seo.home.intro"), t("seo.home.totals", totals)],
+      facts: [],
+      sections: [
+        ...regions,
+        { heading: t("seo.home.explore.heading"), text: t("seo.home.explore.text"), links: [] },
+        {
+          heading: t("seo.home.entries.heading"),
+          text: t("seo.home.entries.text"),
+          links: published.map((type) => ({
+            href: localePath(lang, `/${type}`, inputs.site),
+            text: t(`seo.index.${type}.heading`),
+          })),
+        },
+        { heading: t("seo.home.save.heading"), text: t("seo.home.save.text"), links: [] },
+        {
+          heading: t("seo.home.data.heading"),
+          text: t("seo.home.data.text", { build: inputs.entry.gameBuild }),
+          links: [{ href: localePath(lang, "/about", inputs.site), text: t("about.heading") }],
+        },
+      ],
+      // The home page heads the trail; it has none of its own.
+      breadcrumbs: [],
+    },
+  };
 }
 
 export function aboutPage(inputs: SeoInputs, lang: Locale): SeoPage {
@@ -188,23 +329,18 @@ export function regionPage(inputs: SeoInputs, id: RegionId, lang: Locale): SeoPa
   const region = inputs.entry.regions.find((each) => each.id === id);
   if (region === undefined) throw new Error(`No region ${id}`);
   const regionTitle = seoRegionName(region, strings, lang);
-  const at = inputs.search.regions.indexOf(id);
   const number = (value: number) => formatNumber(value, lang);
-  const spots = inputs.search.spots.filter((spot) => spot.region === at);
-  const quests = inputs.search.quests.filter((quest) => quest.region === at);
-  const monsters = (inputs.search.monsters ?? []).filter((monster) =>
-    monster.spawns.some((spawn) => spawn.region === at),
-  );
+  const { spots, quests, monsters } = regionCounts(inputs, id);
   const places = spots.flatMap((spot) =>
     spot._tag === "Pin" && (spot.pinType === "RoadSign" || spot.pinType === "Harbor")
       ? (name(strings, spot.name) ?? [])
       : [],
   );
-  const counts = {
-    places: t("seo.count.places", { count: spots.length, number: number(spots.length) }),
-    quests: t("seo.count.quests", { count: quests.length, number: number(quests.length) }),
-    monsters: t("seo.count.monsters", { count: monsters.length, number: number(monsters.length) }),
-  };
+  const counts = countTexts(lang, {
+    places: spots.length,
+    quests: quests.length,
+    monsters: monsters.length,
+  });
   const monsterLinks: Array<PageLink> = [];
   const monsterNames: Array<string> = [];
   for (const monster of monsters) {
