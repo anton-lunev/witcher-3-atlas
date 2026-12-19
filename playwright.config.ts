@@ -15,7 +15,8 @@ const prebuilt = process.env["ATLAS_PREBUILT"] !== undefined;
 export default defineConfig({
   testDir: "e2e",
   forbidOnly: process.env["CI"] !== undefined,
-  use: { baseURL: external ?? local, trace: "retain-on-failure" },
+  // Service workers intercept requests before Playwright's route handlers. The offline spec opts in.
+  use: { baseURL: external ?? local, trace: "retain-on-failure", serviceWorkers: "block" },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer:
     external === undefined
