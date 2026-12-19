@@ -635,8 +635,9 @@
     },
     "progress": {
       "heading": "Your progress",
-      "stored": "The places you mark as found and the quests you mark as done are saved only in this browser, on this device. Nothing is sent anywhere, and clearing this site's data removes them.",
-      "export": "To keep a copy or move it to another browser, open Filters on a region map, choose Your progress, then Download backup. Restore from backup there reads a copy back."
+      "stored": "The places you mark as found and the quests you mark as done are saved only in this browser, on this device. The atlas never uploads these marks. Clearing this site's data removes them.",
+      "export": "To keep a copy or move it to another browser, open Filters on a region map, choose Your progress, then Download backup. Restore from backup there reads a copy back.",
+      "visits": "Cloudflare Web Analytics counts visits without using cookies or your browser's local storage."
     },
     "shortcuts": {
       "heading": "Keyboard shortcuts",
