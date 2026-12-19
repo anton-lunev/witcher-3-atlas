@@ -20,6 +20,7 @@ import { useHydrated } from "../ui/hydrated.ts";
 
 const SECTION_HEADING = "text-w3-title w3-type-header";
 const TEXT = "max-w-prose text-w3-body w3-type-body";
+const CREDIT_LINK = `${DETAIL_LINK} inline-flex items-center`;
 
 // The page loads without the hotkeys library, so it spells a chord itself: Mod is ⌘ on Apple. The
 // prerender cannot know the reader's system, so the first render spells it Ctrl+.
@@ -108,7 +109,7 @@ export function About(): ReactNode {
               author: (
                 <LinkButton
                   render={<a href={AUTHOR_URL} target="_blank" rel="noopener noreferrer" />}
-                  className={DETAIL_LINK}
+                  className={CREDIT_LINK}
                 />
               ),
             }}
@@ -117,7 +118,7 @@ export function About(): ReactNode {
         <p className={TEXT}>
           <LinkButton
             render={<a href={REPOSITORY_URL} target="_blank" rel="noopener noreferrer" />}
-            className={DETAIL_LINK}
+            className={CREDIT_LINK}
           >
             {t("about.source")}
           </LinkButton>

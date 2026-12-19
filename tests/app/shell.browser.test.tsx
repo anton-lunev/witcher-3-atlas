@@ -1,7 +1,10 @@
+/// <reference types="@vitest/browser-playwright" />
 import { createAgent } from "@ui-sdk/react/agent";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
+import { cdp, page } from "vitest/browser";
+import i18n from "../../src/i18n/i18n.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
+import ru from "../../src/i18n/locales/ru/ui.json" with { type: "json" };
 import { expectHover, fill, serve } from "../browser.ts";
 import { openApp, restoreUrl, saveUrl } from "../open-app.ts";
 import { press } from "../agent/bridge.ts";
@@ -123,6 +126,45 @@ test("the attribution links the repository and the author, and the About page na
   const names = pressable();
   for (const name of names) {
     expect(names.filter((other) => contains(other, name))).toEqual([name]);
+  }
+});
+
+test("the notice comes first and the attribution and credit links have full touch targets in both languages", async () => {
+  await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  try {
+    await page.viewport(320, 640);
+    await openApp("/");
+    for (const [locale, labels, author] of [
+      ["en", en, "Anton Lunev"],
+      ["ru", ru, "Антон Лунев"],
+    ] as const) {
+      await i18n.changeLanguage(locale);
+      const footer = page.getByRole("contentinfo");
+      await expect.element(footer.getByText(labels.about.notice)).toBeVisible();
+      expect(footer.element().firstElementChild?.textContent).toBe(labels.about.notice);
+      const links = footer.getByRole("link").all();
+      expect(links).toHaveLength(3);
+      const boxes = links.map((link) => link.element().getBoundingClientRect());
+      expect(new Set(boxes.map((box) => box.top)).size).toBe(1);
+      for (const box of boxes) {
+        expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+      }
+      expect(pressable()).toEqual(expect.arrayContaining([labels.nav.github, author]));
+      await press(labels.nav.about);
+      await expect.element(page.getByRole("link", { name: labels.about.source })).toBeVisible();
+      const names = pressable();
+      for (const name of [labels.about.source, author]) {
+        expect(names.filter((other) => contains(other, name))).toEqual([name]);
+        const box = page.getByRole("link", { name }).element().getBoundingClientRect();
+        expect(Math.min(box.width, box.height), name).toBeGreaterThanOrEqual(44);
+      }
+      await press(labels.nav.home);
+      await expect.element(footer.getByText(labels.nav.github)).toBeVisible();
+    }
+  } finally {
+    await i18n.changeLanguage("en");
+    await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: false });
+    await page.viewport(414, 896);
   }
 });
 

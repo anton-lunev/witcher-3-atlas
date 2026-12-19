@@ -429,6 +429,33 @@ test.each([
   },
 );
 
+test("a scrolling Other regions list stops above the touch attribution", async () => {
+  await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  try {
+    await page.viewport(740, 360);
+    const entry = FILES["/atlas.json"] as { regions: Array<unknown> };
+    const extra = Array.from({ length: 6 }, (_, i) => ({
+      id: `other-${i}`,
+      nameStringIds: [],
+      manifest: `data/regions/other-${i}/manifest.bbbbbbbbbbbbbbbb.json`,
+    }));
+    await openHome({
+      ...FILES,
+      "/atlas.json": { ...entry, regions: [...entry.regions, ...extra] },
+    });
+    const others = page.getByRole("list", { name: en.home.otherRegions });
+    await expect.element(others).toBeVisible();
+    const panel = others.element().parentElement!;
+    expect(panel.scrollHeight).toBeGreaterThan(panel.clientHeight);
+    const row = page.getByRole("contentinfo").element().parentElement!;
+    expect(panel.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      row.getBoundingClientRect().top,
+    );
+  } finally {
+    await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  }
+});
+
 // The stage's fit leaves room below for the two-line attribution; in a short window that can move
 // a hub towards the Other regions list, which the layout then keeps it clear of.
 test.each([
