@@ -25,24 +25,29 @@ async function builtIndex(token: string | undefined): Promise<string> {
     root,
     configFile: false,
     logLevel: "silent",
-    plugins: [webAnalytics(token)],
+    plugins: [webAnalytics("build", { ATLAS_WEB_ANALYTICS_TOKEN: token })],
     build: { outDir: join(root, "dist") },
   });
   return readFileSync(join(root, "dist/index.html"), "utf8");
 }
 
 test("a build with a token carries one beacon with that token, and one without carries none", async () => {
-  const withToken = await builtIndex(webAnalyticsToken({ ATLAS_WEB_ANALYTICS_TOKEN: TOKEN }));
+  const withToken = await builtIndex(TOKEN);
   expect(beacons(withToken)).toBe(1);
   expect(withToken).toContain(`data-cf-beacon='{"token":"${TOKEN}"}'`);
 
-  for (const env of [{}, { ATLAS_WEB_ANALYTICS_TOKEN: "" }])
-    expect(beacons(await builtIndex(webAnalyticsToken(env)))).toBe(0);
+  expect(beacons(await builtIndex(undefined))).toBe(0);
+  expect(webAnalyticsToken({ ATLAS_WEB_ANALYTICS_TOKEN: "" })).toBeUndefined();
+});
+
+test("the dev server ignores the build token, even when malformed", () => {
+  for (const token of [TOKEN, "invalid"])
+    expect(webAnalytics("serve", { ATLAS_WEB_ANALYTICS_TOKEN: token })).toBe(false);
 });
 
 test("a malformed token stops the build", () => {
   for (const token of ["0123", `${TOKEN}0`, "0123456789abcdef0123456789abcdeg", `"${TOKEN}"`])
-    expect(() => webAnalyticsToken({ ATLAS_WEB_ANALYTICS_TOKEN: token }), token).toThrow(
+    expect(() => webAnalytics("build", { ATLAS_WEB_ANALYTICS_TOKEN: token }), token).toThrow(
       /ATLAS_WEB_ANALYTICS_TOKEN/u,
     );
 });
@@ -91,4 +96,37 @@ test("without a token, a deploy warns when no page carries the beacon but does n
   expect(checkWebAnalytics(bare, undefined, false)).toEqual({ problems: [], warnings: [] });
   const carried = dist({ "index.html": page(beaconTag(TOKEN)) });
   expect(checkWebAnalytics(carried, undefined, true).warnings).toEqual([]);
+});
+
+test("only HTML and Worker frames count, including nested pages and both 404s", () => {
+  const tag = beaconTag(TOKEN);
+  const dir = dist({
+    "index.html": page(tag),
+    "404.html": page(""),
+    "ru/bestiary/monster.html": page(""),
+    "og/share.png": "",
+    "readme/demo.webp": "",
+    "pages/ru/frames.json": JSON.stringify({
+      lang: "ru",
+      regions: { land: page(tag) },
+      fallback: page(""),
+      notFound: page(""),
+    }),
+  });
+  const [problem] = checkWebAnalytics(dir, TOKEN, true).problems;
+  expect(problem).toContain("4 pages");
+  for (const name of [
+    "404.html",
+    "ru/bestiary/monster.html",
+    "frames.json fallback",
+    "frames.json notFound",
+  ])
+    expect(problem).toContain(name);
+});
+
+test("a broken frame file is reported by name without aborting validation", () => {
+  const dir = dist({ "pages/en/frames.json": "{" });
+  expect(checkWebAnalytics(dir, TOKEN, true).problems).toContain(
+    "unreadable: pages/en/frames.json",
+  );
 });

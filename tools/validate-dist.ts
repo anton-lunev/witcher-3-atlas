@@ -795,56 +795,61 @@ export function checkSiteOrigin(distDir: string, deploy: boolean): string | unde
   }
 }
 
-// The documents a visitor can be served: the HTML files and the Worker's frames.
-function servedPages(distDir: string): ReadonlyMap<string, string> {
-  const pages = new Map<string, string>();
-  for (const name of listFiles(distDir).keys()) {
-    if (name.endsWith(".html")) pages.set(name, readFileSync(join(distDir, name), "utf8"));
-    else if (/^pages\/[^/]+\/frames\.json$/u.test(name)) {
-      const frames = Schema.decodeUnknownSync(FramesFile)(readJson(join(distDir, name)));
-      for (const [region, html] of Object.entries(frames.regions))
-        pages.set(`${name} ${region}`, html);
-      pages.set(`${name} fallback`, frames.fallback);
-      pages.set(`${name} notFound`, frames.notFound);
-    }
-  }
-  return pages;
-}
-
 export interface AnalyticsCheck {
   readonly problems: ReadonlyArray<string>;
   readonly warnings: ReadonlyArray<string>;
 }
 
-// With a token, every page carries its beacon once; without one, a deploy only warns.
 export function checkWebAnalytics(
   distDir: string,
   token: string | undefined,
   deploy: boolean,
 ): AnalyticsCheck {
-  const pages = servedPages(distDir);
-  const count = (html: string) => html.split(BEACON_SRC).length - 1;
-  if (token === undefined) {
-    const carried = [...pages.values()].some((html) => count(html) > 0);
-    return {
-      problems: [],
-      warnings:
-        deploy && !carried
-          ? [`web analytics: no page carries the beacon; set ${TOKEN_VARIABLE} to count visits`]
-          : [],
-    };
+  if (token === undefined && !deploy) return { problems: [], warnings: [] };
+
+  const tag = token === undefined ? undefined : beaconTag(token);
+  const wrong: Array<string> = [];
+  const problems: Array<string> = [];
+  let carried = false;
+  const check = (name: string, html: string) => {
+    const first = html.indexOf(BEACON_SRC);
+    if (first !== -1) carried = true;
+    if (tag !== undefined && (!html.includes(tag) || first !== html.lastIndexOf(BEACON_SRC)))
+      wrong.push(name);
+  };
+
+  const decodeFrames = Schema.decodeUnknownSync(FramesFile);
+  for (const entry of readdirSync(distDir, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile() || (!entry.name.endsWith(".html") && entry.name !== "frames.json"))
+      continue;
+    const path = join(entry.parentPath, entry.name);
+    const name = relative(distDir, path).replaceAll(sep, "/");
+    try {
+      if (name.endsWith(".html")) check(name, readFileSync(path, "utf8"));
+      else if (/^pages\/[^/]+\/frames\.json$/u.test(name)) {
+        const frames = decodeFrames(readJson(path));
+        for (const [region, html] of Object.entries(frames.regions))
+          check(`${name} ${region}`, html);
+        check(`${name} fallback`, frames.fallback);
+        check(`${name} notFound`, frames.notFound);
+      }
+    } catch {
+      problems.push(`unreadable: ${name}`);
+    }
+    if (tag === undefined && carried) break;
   }
-  const tag = beaconTag(token);
-  const wrong = [...pages]
-    .filter(([, html]) => count(html) !== 1 || !html.includes(tag))
-    .map(([name]) => name);
-  if (wrong.length === 0) return { problems: [], warnings: [] };
-  const shown = wrong.slice(0, 5).join(", ");
-  return {
-    problems: [
+  if (wrong.length > 0) {
+    const shown = wrong.slice(0, 5).join(", ");
+    problems.push(
       `web analytics: ${wrong.length} pages lack one beacon with ${TOKEN_VARIABLE}: ${shown}${wrong.length > 5 ? ", …" : ""}`,
-    ],
-    warnings: [],
+    );
+  }
+  return {
+    problems,
+    warnings:
+      tag === undefined && !carried
+        ? [`web analytics: no page carries the beacon; set ${TOKEN_VARIABLE} to count visits`]
+        : [],
   };
 }
 

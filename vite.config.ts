@@ -3,9 +3,9 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { visualizer } from "rollup-plugin-visualizer";
 import { defineConfig } from "vite";
-import { webAnalytics, webAnalyticsToken } from "./tools/web-analytics.ts";
+import { webAnalytics } from "./tools/web-analytics.ts";
 
-export default defineConfig(({ isSsrBuild }) => ({
+export default defineConfig(({ command, isSsrBuild }) => ({
   // The prerender bundle needs no copy of the game data.
   build:
     isSsrBuild === true
@@ -34,7 +34,7 @@ export default defineConfig(({ isSsrBuild }) => ({
   plugins: [
     react({ compiler: true }),
     tailwindcss(),
-    webAnalytics(webAnalyticsToken(process.env)),
+    webAnalytics(command, process.env),
     ...(process.env["ATLAS_BUNDLE_REPORT"] === "1"
       ? [visualizer({ filename: "reference/bundle/stats.yml", template: "list", gzipSize: true })]
       : []),

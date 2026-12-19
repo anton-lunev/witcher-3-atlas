@@ -71,7 +71,9 @@ export function About(): ReactNode {
         </h3>
         <p className={TEXT}>{t("about.progress.stored")}</p>
         <p className={TEXT}>{t("about.progress.export")}</p>
-        <p className={TEXT}>{t("about.progress.visits")}</p>
+        {import.meta.env.ATLAS_WEB_ANALYTICS === true ? (
+          <p className={TEXT}>{t("about.progress.visits")}</p>
+        ) : null}
       </section>
       <section aria-labelledby="about-shortcuts" className="grid gap-2">
         <h3 id="about-shortcuts" className={SECTION_HEADING}>

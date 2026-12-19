@@ -67,7 +67,8 @@ From the world view to Velen, the quest Fools' Gold found by search, its objecti
 ### Your save, read in the browser
 
 - Link your save folder or import a single save file. The atlas reads it in the browser, in a background worker. Nothing is uploaded.
-- The site counts visits with Cloudflare Web Analytics: no cookies, nothing stored in your browser and no tracking across sites.
+- When enabled, Cloudflare Web Analytics counts visits without using cookies or your browser's local storage.
+  Если сбор статистики включён, Cloudflare Web Analytics подсчитывает посещения, не используя файлы cookie и локальное хранилище браузера.
 - The atlas reads found places, opened containers, quest and objective progress, Gwent cards and learned recipes from the save. The journal flags your tracked quest and lists active quests first within each group.
 - Review your inventory, stash and equipped gear under **Character**. **Gear for my level** uses your saved level, and gear cards compare pieces with what you have equipped in the same slot.
 - **Follow player** centers the map on Geralt's saved position and updates it when a new save loads.
