@@ -559,11 +559,19 @@ vec3 haze(vec3 c,float dist){
  // At a low camera angle, separate the ranges with cool air and mist below the summits.
  if(alpine&&horizon>.3){
    float range=length(p.xy-eye.xy);
-   float depth=smoothstep(.3,.95,horizon)*smoothstep(95.,1120.,range);
+   float lowView=smoothstep(.3,.95,horizon);
+   float depth=lowView*smoothstep(70.,890.,range);
    float valley=1.-smoothstep(.14,.64,p.z/climate.x);
    vec3 air=mix(vec3(.54,.72,.83),vec3(.70,.82,.88),valley);
    float mist=valley*smoothstep(.06,.23,p.z/climate.x);
-   c=mix(c,air,depth*(.29+.19*mist)*mix(.39,1.,smoothstep(0.,34.,p.z)));
+   float high=smoothstep(.12,.38,p.z/climate.x);
+   if(mode==1){
+     // Match distant, neutral outcrops to the slate without bleaching painted structures.
+     float chroma=max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b));
+     float stone=high*lowView*smoothstep(60.,270.,range)*(1.-smoothstep(.09,.21,chroma));
+     c=mix(c,vec3(dot(c,vec3(.28,.58,.14)))*vec3(.83,.95,1.05),stone*.86);
+   }
+   c=mix(c,air,depth*(.29+.23*mist+.15*high)*mix(.25,1.,smoothstep(0.,34.,p.z)));
  }
  float air=smoothstep(fogStart,fogStart*3.6,dist);
  vec2 edge=abs((p.xy-world.xy)/world.z-.5);
@@ -833,7 +841,7 @@ void main(){
    if(alpine&&cutaway==0.){
      // Vertical joints follow the cliff. Snow collects in fissures and on shelves.
      vec2 joint=p.xy+vec2(.12,-.17)*p.z+fault.xy*8.+seam.xy*2.6+grit.xy*.82;
-     vec2 seams=vec2(.37,.095)/256.;
+     vec2 seams=vec2(.55,.080)/256.;
      vec2 layer=p.zz+joint.yx*.34+seam.zw*6.;
      vec4 alongX=textureGrad(variation,vec2(joint.x,layer.x)*seams,dx.xz*seams,dy.xz*seams);
      vec4 alongY=textureGrad(variation,vec2(joint.y,layer.y)*seams,dx.yz*seams,dy.yz*seams);
@@ -844,7 +852,7 @@ void main(){
      float broken=clamp(.5+fluting,0.,1.);
      float rock=dot(cliff,vec3(.28,.58,.14));
      vec3 slate=mix(cliff,vec3(rock),.65)*vec3(.91,.995,1.055);
-     slate*=clamp(1.05+.54*fluting+.26*seam.z,.61,1.46);
+     slate*=clamp(1.07+.81*fluting+.36*seam.z,.55,1.52);
      float shelf=n.z+.80*fluting+.18*ridge+.20*chip.r;
      float snowCover=snow*smoothstep(.50,.74,shelf);
      vec3 frost=vec3(.86,.91,.97)*(.94+.1*broken+.12*seam.z);

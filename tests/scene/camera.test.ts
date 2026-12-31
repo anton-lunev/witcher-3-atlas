@@ -79,3 +79,10 @@ test("a distant ridge behind the target cannot bury the eye at full tilt", () =>
   const [x, y, z] = eyeOf(frame);
   expect(z).toBeGreaterThan(ridge(x, y));
 });
+
+test("a ridge between two valleys stays below the sightline at full tilt", () => {
+  const terrain = (_: number, y: number) => Math.max(0, 200 - Math.abs(y + 390));
+  const frame = frameOf({ x: 0, y: 0, resolution: 1 }, { turn: 0, tilt: MAX_TILT }, SIZE, terrain);
+  const [, y, z] = eyeOf(frame);
+  expect((z * -390) / y).toBeGreaterThan(terrain(0, -390));
+});

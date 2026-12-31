@@ -6,7 +6,7 @@ export const loadProgressSettings = () => import("./ProgressSettings.tsx");
 export const loadBestiary = () => import("../monsters/BestiaryBrowser.tsx");
 export const loadGuide = () => import("../seo/SeoArticle.tsx");
 export const loadCards = () => import("./lazy-cards.ts");
-export const loadItemView = () => import("./lazy-item-view.tsx");
+export const loadItemSources = () => import("../items/lazy-sources.ts");
 export const loadMonsterView = () => import("../monsters/MonsterView.tsx");
 export const loadEntryDialog = () => import("../seo/EntryDialog.tsx");
 export const loadQuestTracker = () => import("../quests/QuestTracker.tsx");

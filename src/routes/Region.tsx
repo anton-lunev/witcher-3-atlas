@@ -191,7 +191,7 @@ import {
   loadCards,
   loadEntryDialog,
   loadFilters,
-  loadItemView,
+  loadItemSources,
   loadMonsterView,
   loadProgressSettings,
   loadQuestTracker,
@@ -207,9 +207,9 @@ const LazyMonsterEntry = lazy(() => loadEntry().then((mod) => ({ default: mod.Mo
 const LazyEntryDialog = lazy(() => loadEntryDialog().then((mod) => ({ default: mod.EntryDialog })));
 const LazyItemDialog = lazy(() => loadItemDialog().then((mod) => ({ default: mod.ItemDialog })));
 const LazyItemSourcesView = lazy(() =>
-  loadItemView().then((mod) => ({ default: mod.ItemSourcesView })),
+  loadItemPanels().then((mod) => ({ default: mod.ItemSourcesView })),
 );
-const itemViewModule = cachedModule(loadItemView);
+const itemViewModule = cachedModule(loadItemSources);
 const LazyItemSetPanel = lazy(() =>
   loadItemPanels().then((mod) => ({ default: mod.ItemSetPanel })),
 );
@@ -767,7 +767,8 @@ function RegionPage(): ReactNode {
     QuestPanel,
   } = usePanelSwap(
     leftTab,
-    tabsOpen,
+    // Back after a reload can recreate the document with the journal selected at peek.
+    tabsOpen || (layout === "sheet" && shownTab === "quests"),
     (leftTab === "items" && rows._tag === "Initial") ||
       (leftTab === "gwent" && gwentResult._tag === "Initial") ||
       (leftTab === "bestiary" && monsters.index === undefined && !monsters.failed),

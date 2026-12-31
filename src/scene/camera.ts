@@ -46,6 +46,23 @@ export function frameOf(
   const sin = Math.sin(angle);
   const cos = Math.cos(angle);
   let elevation = elevationOf(view.tilt);
+  if (view.tilt > 55) {
+    // A clear eye can still look straight into a ridge. Stop lifting when the orbit
+    // would put the eye on the near side of that ridge.
+    const ground = Math.max(z, surface(x, y));
+    let slope = Math.tan(elevation);
+    for (let i = 3; i < 20; i++) {
+      const back = (distance * i) / 20;
+      const rise = surface(x - sin * back, y - cos * back) - ground + 0.08 * back;
+      if (rise > slope * back) {
+        slope = Math.max(
+          slope,
+          Math.min(rise, Math.sqrt(distance * distance - back * back)) / back,
+        );
+      }
+    }
+    elevation += (Math.atan(slope) - elevation) * Math.min(1, (view.tilt - 55) / 15);
+  }
   if (elevation < 1.52) {
     const clears = (angle: number) => {
       const back = distance * Math.cos(angle);
