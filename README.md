@@ -116,6 +116,8 @@ From the world view to Velen, the quest Fools' Gold found by search, its objecti
 
 ## Screenshots
 
+[Look across the water toward Kaer Trolde in Skellige](https://witcher3-map.antonylunev.workers.dev/skellige?x=-235&y=555&res=0.57&tilt=82&turn=77)
+
 | Novigrad in 3D | Kaer Morhen in 3D |
 |---|---|
 | [![Novigrad rooftops and harbour in 3D](https://witcher3-map.antonylunev.workers.dev/readme/novigrad-3d.webp?v=3d2)](https://witcher3-map.antonylunev.workers.dev/velen-novigrad?x=520&y=1815&res=0.4&tilt=60&turn=18) | [![Kaer Morhen and its valley in 3D](https://witcher3-map.antonylunev.workers.dev/readme/kaer-morhen-3d.webp?v=3d2)](https://witcher3-map.antonylunev.workers.dev/kaer-morhen?x=-57&y=32&res=0.31&tilt=60&turn=12) |

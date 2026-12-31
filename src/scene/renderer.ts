@@ -422,6 +422,7 @@ export class SceneRenderer {
     const { manifest, terrain } = assets;
     const { minX, minY, size } = manifest.world;
     const climate = cloudLayer(manifest.region);
+    const alpine = manifest.region === "skellige" || manifest.region === "kaer-morhen";
     const [all, structures, sky, room, trees] = compiled.finish().map((program): Shading => {
       gl.useProgram(program);
       const find = (name: string) => gl.getUniformLocation(program, name);
@@ -432,6 +433,7 @@ export class SceneRenderer {
       for (const [name, unit] of Object.entries(UNIT)) gl.uniform1i(find(name), unit);
       gl.uniform1i(find("multisampled"), compiled.multisampled ? 1 : 0);
       gl.uniform3f(find("climate"), ...climate);
+      gl.uniform1i(find("alpine"), alpine ? 1 : 0);
       gl.uniform1i(find("localAir"), assets.atmosphere ? 1 : 0);
       gl.uniform4f(at.world, minX, minY, size, terrain.side);
       gl.uniform3f(at.roofTint, ...manifest.materials.roofTint);

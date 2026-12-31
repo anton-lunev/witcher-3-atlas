@@ -5,7 +5,7 @@ export interface SceneView {
   readonly tilt: number;
 }
 
-export const MAX_TILT = 71;
+export const MAX_TILT = 82;
 export const DEFAULT_VIEW: SceneView = { turn: 0, tilt: 50 };
 
 export const clamp = (value: number, low: number, high: number): number =>

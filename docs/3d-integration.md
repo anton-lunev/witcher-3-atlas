@@ -247,7 +247,7 @@ The OpenLayers map stays mounted and keeps the centre and resolution, so filters
 
 ### Camera
 
-The camera looks at the ground under the 2D map's centre, from the distance at which one CSS pixel there covers `res` metres. Switching modes therefore keeps the place and scale. The lens is `LENS` in `src/scene/camera.ts`, and the angles are limited in `src/scene/view.ts`; tilt goes from 0 to 71 degrees. Close to the ground the eye rises over a slope behind it.
+The camera looks at the ground under the 2D map's centre, from the distance at which one CSS pixel there covers `res` metres. Switching modes therefore keeps the place and scale. The lens is `LENS` in `src/scene/camera.ts`, and the angles are limited in `src/scene/view.ts`; tilt goes from 0 to 82 degrees. The eye rises over a slope behind it at any zoom.
 
 ## Limits
 

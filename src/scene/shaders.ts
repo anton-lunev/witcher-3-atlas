@@ -481,7 +481,7 @@ uniform vec2 roofUnderlay;
 uniform sampler2D leafTex;
 uniform highp sampler2DArray roofs,facades,props;
 uniform sampler2D road,land,colour,river,atmosphere,variation,waves;
-uniform bool localAir;
+uniform bool localAir,alpine;
 uniform highp sampler2DArray surfaces;
 uniform sampler2DShadow shadowMap;
 uniform vec3 eye;
@@ -556,6 +556,15 @@ vec3 cloudLight(vec3 c){
 }
 vec3 haze(vec3 c,float dist){
  c=cloudLight(c);
+ // At a low camera angle, separate the ranges with cool air and mist below the summits.
+ if(alpine&&horizon>.3){
+   float range=length(p.xy-eye.xy);
+   float depth=smoothstep(.3,.95,horizon)*smoothstep(95.,1120.,range);
+   float valley=1.-smoothstep(.14,.64,p.z/climate.x);
+   vec3 air=mix(vec3(.54,.72,.83),vec3(.70,.82,.88),valley);
+   float mist=valley*smoothstep(.06,.23,p.z/climate.x);
+   c=mix(c,air,depth*(.29+.19*mist)*mix(.39,1.,smoothstep(0.,34.,p.z)));
+ }
  float air=smoothstep(fogStart,fogStart*3.6,dist);
  vec2 edge=abs((p.xy-world.xy)/world.z-.5);
  vec2 border=smoothstep(vec2(mode==3?.38:.45),vec2(.5),edge);
@@ -821,6 +830,30 @@ void main(){
    weight/=dot(weight,vec3(1.));
    cliff=(south*weight.y+west*weight.x+top*weight.z)*(1.01+.42*fault.y+.29*ridge+.20*grit.z);
    c=mix(c,cliff*vec3(1.1,1.04,.93),faceWeight);
+   if(alpine&&cutaway==0.){
+     // Vertical joints follow the cliff. Snow collects in fissures and on shelves.
+     vec2 joint=p.xy+vec2(.12,-.17)*p.z+fault.xy*8.+seam.xy*2.6+grit.xy*.82;
+     vec2 seams=vec2(.37,.095)/256.;
+     vec2 layer=p.zz+joint.yx*.34+seam.zw*6.;
+     vec4 alongX=textureGrad(variation,vec2(joint.x,layer.x)*seams,dx.xz*seams,dy.xz*seams);
+     vec4 alongY=textureGrad(variation,vec2(joint.y,layer.y)*seams,dx.yz*seams,dy.yz*seams);
+     vec4 fold=mix(alongX,alongY,smoothstep(.12,.88,weight.x/(weight.x+weight.y)))-.5;
+     vec2 chipAt=windTurn*joint+fold.rg*.67;
+     vec4 chip=textureGrad(variation,chipAt/230.,windTurn*dx.xy/230.,windTurn*dy.xy/230.)-.5;
+     float fluting=fold.r+.46*chip.g+.38*grit.b;
+     float broken=clamp(.5+fluting,0.,1.);
+     float rock=dot(cliff,vec3(.28,.58,.14));
+     vec3 slate=mix(cliff,vec3(rock),.65)*vec3(.91,.995,1.055);
+     slate*=clamp(1.05+.54*fluting+.26*seam.z,.61,1.46);
+     float shelf=n.z+.80*fluting+.18*ridge+.20*chip.r;
+     float snowCover=snow*smoothstep(.50,.74,shelf);
+     vec3 frost=vec3(.86,.91,.97)*(.94+.1*broken+.12*seam.z);
+     float slope=smoothstep(.026,.235,1.-n.z);
+     float mass=smoothstep(.04,.23,p.z/climate.x);
+     float weightRock=max(snow*slope,slope*mass*faceWeight);
+     c=mix(c,mix(slate,frost,snowCover),weightRock);
+     sun=clamp(sun+weightRock*(.14*fold.b+.22*chip.a),0.,1.);
+   }
  }
  float wear=path+.076*tuft.r+.118*blade.b+.10*(track.r-.5);
  vec3 trail=vec3(.753,.676,.55)*clamp((track-.5)*(1.75+.39*spread)+.97,.55,1.48);

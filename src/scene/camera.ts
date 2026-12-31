@@ -1,4 +1,4 @@
-import { clamp, type SceneView } from "./view.ts";
+import { clamp, MAX_TILT, type SceneView } from "./view.ts";
 
 // Keeps the 2D map's centre and scale: the ground at the centre is drawn at the view's own
 // resolution (docs/3d-integration.md, Camera).
@@ -19,7 +19,7 @@ export interface Frame {
   readonly height: number;
 }
 
-const MIN_ELEVATION = 0.32;
+const MIN_ELEVATION = ((90 - MAX_TILT) * Math.PI) / 180;
 const MAX_ELEVATION = 1.56;
 
 export const distanceAt = (resolution: number, height: number): number =>
@@ -46,7 +46,7 @@ export function frameOf(
   const sin = Math.sin(angle);
   const cos = Math.cos(angle);
   let elevation = elevationOf(view.tilt);
-  if (distance < 165 && elevation < 1.52) {
+  if (elevation < 1.52) {
     const clears = (angle: number) => {
       const back = distance * Math.cos(angle);
       return z + distance * Math.sin(angle) > surface(x - sin * back, y - cos * back) + 3;

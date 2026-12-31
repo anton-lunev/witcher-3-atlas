@@ -32,6 +32,7 @@ test.each([
   [0, 0],
   [0, 50],
   [135, 71],
+  [60, MAX_TILT],
   [300, 30],
 ])("a pixel of the ground at turn %i and tilt %i leads back to its place", (turn, tilt) => {
   const frame = frameOf({ x: -300, y: 700, resolution: 0.4 }, { turn, tilt }, SIZE, level);
@@ -70,4 +71,11 @@ test("close in, the eye rises over a slope behind it", () => {
 test("a view stays within what the camera can do", () => {
   expect(clampView({ turn: -30, tilt: 120 })).toEqual({ turn: 330, tilt: MAX_TILT });
   expect(roundView({ turn: 359.99, tilt: 12.34 })).toEqual({ turn: 0, tilt: 12.3 });
+});
+
+test("a distant ridge behind the target cannot bury the eye at full tilt", () => {
+  const ridge = (_: number, y: number) => Math.max(0, -y * 0.42);
+  const frame = frameOf({ x: 0, y: 0, resolution: 1 }, { turn: 0, tilt: MAX_TILT }, SIZE, ridge);
+  const [x, y, z] = eyeOf(frame);
+  expect(z).toBeGreaterThan(ridge(x, y));
 });
