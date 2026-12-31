@@ -107,7 +107,7 @@ test("a start is drawn with the pin its marker names, else its quest's expansion
   ]);
 });
 
-test("an area start carries its pin and follows the quest-type filter as a point start does", () => {
+test("an area start shows only its pin until its quest is selected", () => {
   const [start] = contract!.starts;
   if (start?.location._tag !== "Point") throw new Error("Expected a point start");
   const centre = Schema.decodeSync(WorldPosition)({ x: 141, y: -120, z: 4 });
@@ -120,14 +120,13 @@ test("an area start carries its pin and follows the quest-type filter as a point
     evidence,
   });
   const area = { ...contract!, starts: [{ ...start, location }] };
-  expect(
-    mapMarkers([area], undefined, [], []).map(({ kind, position, radius, pin }) => [
-      kind,
-      position,
-      radius,
-      pin,
-    ]),
-  ).toEqual([["area", centre, 5, "QuestAvailableHoS"]]);
+  const pin = { source: "start", position: centre, pin: "QuestAvailableHoS" };
+  expect(mapMarkers([area], undefined, [], [])).toMatchObject([
+    { ...pin, kind: "point", radius: 0 },
+  ]);
+  expect(mapMarkers([area], area.id, [], [])).toContainEqual(
+    expect.objectContaining({ ...pin, kind: "area", radius: 5 }),
+  );
   expect(mapMarkers([area], undefined, [], ["contract"])).toEqual([]);
 });
 

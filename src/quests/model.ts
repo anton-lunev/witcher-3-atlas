@@ -186,7 +186,9 @@ export function mapMarkers(
   done: ObjectiveDone = noneDone,
 ): ReadonlyArray<Marker> {
   if (selected === undefined) {
-    return quests.flatMap((quest) => (hiddenTypes.includes(quest.type) ? [] : startMarkers(quest)));
+    return quests
+      .flatMap((quest) => (hiddenTypes.includes(quest.type) ? [] : startMarkers(quest)))
+      .map((marker) => (marker.kind === "area" ? { ...marker, kind: "point", radius: 0 } : marker));
   }
   const quest = questsById(quests).get(selected);
   if (quest === undefined) return [];

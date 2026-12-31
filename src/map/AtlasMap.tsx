@@ -238,7 +238,7 @@ export function AtlasMap(props: AtlasMapProps): ReactNode {
     <>
       <div
         ref={target}
-        className="atlas-map"
+        className="atlas-map select-none"
         data-scene={scene || undefined}
         role="application"
         aria-label={t("map.label")}
