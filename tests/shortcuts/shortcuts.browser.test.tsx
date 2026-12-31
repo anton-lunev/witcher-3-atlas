@@ -195,6 +195,7 @@ test("the help lists every shortcut with its key, and its checkbox stores the ch
     [en.shortcuts.quests, "Q"],
     [en.progress.shortcut, "M"],
     [en.shortcuts.pan, "←↑↓→"],
+    [en.shortcuts.orbit, `${en.shortcuts.keys.shift}←↑↓→`],
     [en.shortcuts.goInside, en.shortcuts.keys.enter],
     [en.shortcuts.results, `↑↓${en.shortcuts.keys.enter}`],
   ]);

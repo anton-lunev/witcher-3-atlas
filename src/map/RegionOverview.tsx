@@ -62,6 +62,8 @@ export function RegionOverview(props: {
   readonly sheetFull?: boolean;
   readonly art: PinArtSet | undefined;
   readonly shortcuts: ReactNode;
+  // The region's 3D controls, where it has a 3D pack.
+  readonly scene?: ReactNode;
 }): ReactNode {
   const { t } = useTranslation();
   const [choice, setChoice] = useAtom(overviewAtom);
@@ -114,6 +116,7 @@ export function RegionOverview(props: {
           </div>
         </div>
       ) : null}
+      {props.scene}
       <div className="flex flex-col items-center gap-2">
         <FollowButton />
         {spill ? <MapKey art={props.art} spill /> : null}

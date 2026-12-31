@@ -81,30 +81,39 @@ function placesOf(
   legend: LegendFile | undefined,
 ): NamedPlaces {
   const boardKind = pinTypeName("NoticeBoard", strings, legend);
-  const places = features.flatMap((feature): ReadonlyArray<NamedPlace> => {
+  const places: Array<NamedPlace> = [];
+  const boards: Array<NamedPlace> = [];
+  const signposts: Array<NamedPlace> = [];
+  for (const feature of features) {
     const settlement = feature.pinType === "NoticeBoard";
-    if (!settlement && !PLACE_PIN_TYPES.has(feature.pinType)) return [];
+    if (!settlement && !PLACE_PIN_TYPES.has(feature.pinType)) continue;
     const text = textOf(strings, feature.nameStringId);
-    if (text === undefined) return [];
+    if (text === undefined) continue;
     const name = settlement ? boardVillage(plainGameText(text), boardKind) : plainGameText(text);
-    return name === undefined
-      ? []
-      : [{ x: feature.position.x, y: feature.position.y, name, settlement }];
-  });
-  const signposts = places.filter((place) => !place.settlement);
-  const gaps = signposts
-    .map((place) =>
-      Math.min(
-        ...signposts
-          .filter((other) => other.name !== place.name)
-          .map((other) => distance(place, other)),
-      ),
-    )
-    .filter(Number.isFinite)
-    .toSorted((a, b) => a - b);
+    if (name === undefined) continue;
+    const place: NamedPlace = { x: feature.position.x, y: feature.position.y, name, settlement };
+    places.push(place);
+    if (settlement) boards.push(place);
+    else signposts.push(place);
+  }
+  const gaps: Array<number> = [];
+  for (let i = 0; i < signposts.length; i++) {
+    const place = signposts[i]!;
+    let nearestSq = Number.POSITIVE_INFINITY;
+    for (let j = 0; j < signposts.length; j++) {
+      const other = signposts[j]!;
+      if (other.name === place.name) continue;
+      const dx = place.x - other.x;
+      const dy = place.y - other.y;
+      const sq = dx * dx + dy * dy;
+      if (sq < nearestSq) nearestSq = sq;
+    }
+    if (Number.isFinite(nearestSq)) gaps.push(Math.sqrt(nearestSq));
+  }
+  gaps.sort((a, b) => a - b);
   return {
     places,
-    boards: places.filter((place) => place.settlement),
+    boards,
     spacing: gaps.length === 0 ? 0 : (gaps[Math.floor((gaps.length - 1) / 2)] ?? 0),
   };
 }

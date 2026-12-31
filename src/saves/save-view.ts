@@ -29,7 +29,6 @@ export const unreadPartsAtom = Atom.map(shownSaveAtom, (source) =>
 export const ownedItemsAtom = Atom.map(shownSaveAtom, (source) => ownedItemsOf(source?.snapshot));
 
 const NO_NAMES: ReadonlyMap<StringId, Owned> = new Map();
-export const noOwnedNamesAtom = Atom.make(NO_NAMES);
 
 const NO_RECIPES: ReadonlySet<StringId> = new Set();
 export const noRecipesAtom = Atom.make(NO_RECIPES);

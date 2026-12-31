@@ -12,3 +12,11 @@
   Cache-Control: public, max-age=31536000, immutable
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
+/scenes/:region/scene.:hash.json
+  Cache-Control: public, max-age=31536000, immutable
+/scenes/:region/:kind.:hash.bin
+  Cache-Control: public, max-age=31536000, immutable
+/scenes/:region/:kind.:hash.webp
+  Cache-Control: public, max-age=31536000, immutable
+/scenes/creatures/index.json
+  Cache-Control: public, max-age=0, must-revalidate

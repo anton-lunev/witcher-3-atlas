@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { useTranslation } from "react-i18next";
 import { unreadPartsAtom } from "./save-view.ts";
 import type { TFunction } from "i18next";
+import type { SavePart } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import type { Owned } from "./owned.ts";
 
@@ -29,9 +30,12 @@ function ownedWords(owned: Owned | undefined, t: T, language: string): Array<str
 
 export function useOwnedBadges() {
   const { t, i18n } = useTranslation();
-  const unread = useAtomValue(unreadPartsAtom);
+  return ownedBadges(useAtomValue(unreadPartsAtom), t, i18n.language);
+}
+
+export function ownedBadges(unread: ReadonlySet<SavePart>, t: T, language: string) {
   const badges = (owned: Owned | undefined, category?: string) => {
-    const words = ownedWords(owned, t, i18n.language);
+    const words = ownedWords(owned, t, language);
     if (unread.has("inventory")) words.unshift(t("save.inventoryUnknown"));
     if (
       unread.has("recipes") &&

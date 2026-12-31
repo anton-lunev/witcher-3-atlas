@@ -9,8 +9,9 @@ import {
   StringId,
   type ObjectiveId,
 } from "../data/schema.ts";
-import { MAP_ITEMS_MAX } from "../items/browse.ts";
+import { MAP_ITEMS_MAX } from "../items/browse-defaults.ts";
 import type { Camera } from "../map/camera.ts";
+import { MAX_TILT, roundView, type SceneView } from "../scene/view.ts";
 
 // By ID, not the route object: this file does not import the router, so no cycle forms.
 const regionApi = getRouteApi("/$region");
@@ -35,6 +36,10 @@ export const SEARCH_FIELDS = {
   x: Schema.Finite,
   y: Schema.Finite,
   res: Schema.Finite.check(Schema.isGreaterThan(0)),
+  // The 3D view: degrees from straight down, present while it is on, and degrees clockwise from
+  // north (docs/3d-integration.md).
+  tilt: Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: MAX_TILT })),
+  turn: Schema.Finite,
   sel: FeatureId,
   floor: FloorId,
   quest: QuestId,
@@ -92,6 +97,15 @@ const pick = <S extends Schema.ConstraintDecoder<unknown>>(
 ): S["Type"] | undefined =>
   value === undefined ? undefined : Option.getOrUndefined(Schema.decodeOption(schema)(value));
 
+const sceneOf = ({ tilt, turn = 0 }: Partial<SceneSearch>): SceneView | undefined =>
+  tilt === undefined ? undefined : roundView({ tilt, turn });
+type SceneSearch = Pick<RegionSearch, "tilt" | "turn">;
+// North is the default, so the URL leaves it out.
+export const sceneSearch = (view: SceneView | undefined): SceneSearch => ({
+  tilt: view?.tilt,
+  turn: view === undefined || view.turn === 0 ? undefined : view.turn,
+});
+
 // Every key is present. TanStack Router lays this over the raw search, so a missing key would keep its raw value.
 export function parseRegionSearch(input: Record<string, unknown>): RegionSearch {
   const sel = pick(SEARCH_FIELDS.sel, input["sel"]);
@@ -100,6 +114,12 @@ export function parseRegionSearch(input: Record<string, unknown>): RegionSearch 
     x: pick(SEARCH_FIELDS.x, input["x"]),
     y: pick(SEARCH_FIELDS.y, input["y"]),
     res: pick(SEARCH_FIELDS.res, input["res"]),
+    ...sceneSearch(
+      sceneOf({
+        tilt: pick(SEARCH_FIELDS.tilt, input["tilt"]),
+        turn: pick(SEARCH_FIELDS.turn, input["turn"]),
+      }),
+    ),
     sel,
     floor: pick(SEARCH_FIELDS.floor, input["floor"]),
     quest: pick(SEARCH_FIELDS.quest, input["quest"]),
@@ -132,7 +152,7 @@ export const itemsOf = (search: Pick<RegionSearch, "items">): ReadonlyArray<Stri
   search.items?.map((name) => decodeStringId(String(name)));
 
 // The search without the camera: the page reads this, so a camera write renders only the map.
-export type PlaceSearch = Omit<RegionSearch, "x" | "y" | "res">;
+export type PlaceSearch = Omit<RegionSearch, "x" | "y" | "res" | "tilt" | "turn">;
 
 export function cameraOf(search: Pick<RegionSearch, "x" | "y" | "res">): Camera | undefined {
   const { x, y, res } = search;
@@ -151,6 +171,29 @@ export function useRegionCamera(): Camera | undefined {
     y: regionApi.useSearch({ select: (search) => search.y }),
     res: regionApi.useSearch({ select: (search) => search.res }),
   });
+}
+
+// The 3D view the URL asks for, undefined for the 2D map, and its writer. Turning it on is an entry
+// of its own, so Back leaves it; a gesture and the way out are not.
+export function useSceneView(): readonly [
+  SceneView | undefined,
+  (view: SceneView | undefined) => void,
+] {
+  const tilt = regionApi.useSearch({ select: (search) => search.tilt });
+  const turn = regionApi.useSearch({ select: (search) => search.turn });
+  const { setSearch } = useRegionSearch();
+  const view = sceneOf({ tilt, turn });
+  return [
+    view,
+    (next) => setSearch(sceneSearch(next), { replace: view !== undefined || next === undefined }),
+  ];
+}
+export function useSceneOn(): boolean {
+  return regionApi.useSearch({ select: (search) => search.tilt !== undefined });
+}
+export function useReadScene(): () => SceneSearch {
+  const router = useRouter();
+  return () => sceneSearch(sceneOf(parseRegionSearch(router.state.location.search)));
 }
 
 // Whether the URL has a camera: it changes once, when the map writes its first.

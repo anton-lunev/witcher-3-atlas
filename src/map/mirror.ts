@@ -279,7 +279,6 @@ export function addMirrors(map: OlMap, region: LoadedRegion): () => void {
     release();
   };
   const layer = new MirrorLayer(extent);
-  layer.setMap(map);
   const art = map.getAllLayers().filter((base) => base instanceof TileLayer);
   const fades = art.map((base) =>
     base.on("postrender", (event) => {
@@ -289,10 +288,12 @@ export function addMirrors(map: OlMap, region: LoadedRegion): () => void {
     }),
   );
   let removed = false;
+  let started = false;
   // After the first complete frame, like the next zoom levels (docs/ui.md section 6.6): no blurred
   // image shows before the map, and the coarsest tiles are in the cache by then.
-  const ready = map.once("rendercomplete", () => {
+  const prepare = () => {
     if (removed) return;
+    started = true;
     coarseArt(extent, source, loading.signal).then((art) => {
       finish();
       if (removed) return;
@@ -301,11 +302,22 @@ export function addMirrors(map: OlMap, region: LoadedRegion): () => void {
       art.width = 0;
       block.width = 0;
     }, finish);
-  });
+  };
+  // Unmanaged layers stay live when 3D hides the artwork. Detach but keep the baked pattern.
+  const group = map.getLayerGroup();
+  const followArt = () => {
+    const visible = group.getVisible();
+    layer.setMap(visible ? map : null);
+    if (!visible) map.un("rendercomplete", prepare);
+    else if (!started) map.once("rendercomplete", prepare);
+  };
+  followArt();
+  const visibility = group.on("change:visible", followArt);
   return () => {
     removed = true;
     finish();
-    unByKey(ready);
+    unByKey(visibility);
+    map.un("rendercomplete", prepare);
     unByKey(fades);
     layer.setMap(null);
     layer.release();

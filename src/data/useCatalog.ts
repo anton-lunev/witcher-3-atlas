@@ -44,6 +44,7 @@ import {
   type ContainerDetails,
 } from "./catalog.ts";
 import { toggled } from "../ui/FilterRow.tsx";
+import { mineChestFloor, sceneContainers } from "../interiors/scene-mine.ts";
 import { containerProgressKey, featureProgressKey } from "../state/progress-model.ts";
 import {
   allContainersAtom,
@@ -54,25 +55,24 @@ import {
 const EMPTY_LABELS: ReadonlyMap<FeatureId, string> = new Map();
 const EMPTY_PINS: ReadonlyArray<Feature> = [];
 
-const phasesOf = (merchant: Merchant): ReadonlyArray<MerchantPhase> => [
-  merchant,
-  ...merchant.alternatives,
-];
-
 export function phaseId(merchant: Merchant, position: number): FeatureId {
   return featureId(position === 0 ? merchant.id : `${merchant.id}/phase/${position}`);
 }
 
-const phasesByFile = memoize(
-  (file: MerchantsFile) =>
-    new Map(
-      file.merchants.flatMap((merchant) =>
-        phasesOf(merchant).map(
-          (phase, index) => [phaseId(merchant, index), { merchant, phase, index }] as const,
-        ),
-      ),
-    ),
-);
+const phasesByFile = memoize((file: MerchantsFile) => {
+  const phases = new Map<
+    FeatureId,
+    { readonly merchant: Merchant; readonly phase: MerchantPhase; readonly index: number }
+  >();
+  for (const merchant of file.merchants) {
+    phases.set(featureId(merchant.id), { merchant, phase: merchant, index: 0 });
+    for (let index = 0; index < merchant.alternatives.length; index++) {
+      const phase = merchant.alternatives[index]!;
+      phases.set(phaseId(merchant, index + 1), { merchant, phase, index: index + 1 });
+    }
+  }
+  return phases;
+});
 const emptyPhases: ReturnType<typeof phasesByFile> = new Map();
 
 const aliasesByFiles = memoize((containers: ReadonlyMap<FeatureId, ContainerDetails>) =>
@@ -95,26 +95,35 @@ function memoizeOptional<A extends object, O extends {} | null>(
 }
 
 const featuredPins = memoize((file: ContainersFile) =>
-  memoizeOptional((strings: StringsFile | undefined) =>
-    file.containers.flatMap((container) =>
-      isFeatured(container) ? [containerPin({ container, file }, strings)] : [],
-    ),
-  ),
+  memoizeOptional((strings: StringsFile | undefined) => {
+    const pins: Array<Feature> = [];
+    for (const container of file.containers) {
+      if (isFeatured(container)) pins.push(containerPin({ container, file }, strings));
+    }
+    return pins;
+  }),
 );
-const notableCount = memoize(
-  (file: ContainersFile) => file.containers.filter((container) => isFeatured(container)).length,
-);
+const notableCount = memoize((file: ContainersFile) => {
+  let count = 0;
+  for (const container of file.containers) if (isFeatured(container)) count++;
+  return count;
+});
 const extraPins = memoize((file: ContainersFile) =>
   memoizeOptional((strings: StringsFile | undefined) =>
-    memoize((hidden: ReadonlyArray<ContainerFilter>) =>
-      file.containers.flatMap((container) =>
-        container.notable !== undefined ||
-        container.pins !== undefined ||
-        hidden.includes(filterKind(container.kind))
-          ? []
-          : [containerPin({ container, file }, strings)],
-      ),
-    ),
+    memoize((hidden: ReadonlyArray<ContainerFilter>) => {
+      const pins: Array<Feature> = [];
+      const hiddenSet = hidden.length > 0 ? new Set(hidden) : undefined;
+      for (const container of file.containers) {
+        if (
+          container.notable !== undefined ||
+          container.pins !== undefined ||
+          hiddenSet?.has(filterKind(container.kind)) === true
+        )
+          continue;
+        pins.push(containerPin({ container, file }, strings));
+      }
+      return pins;
+    }),
   ),
 );
 
@@ -138,19 +147,25 @@ function merchantPin(
       );
 }
 
-const merchantPins = memoize((file: MerchantsFile) => {
-  const pins = (strings?: StringsFile) =>
-    file.merchants.flatMap(
-      (merchant) => merchantPin(file, strings, phaseId(merchant, 0), merchant, merchant) ?? [],
-    );
-  const withoutStrings = pins();
-  const withStrings = memoize((strings: StringsFile) => pins(strings));
-  return (strings: StringsFile | undefined) =>
-    strings === undefined ? withoutStrings : withStrings(strings);
-});
+const merchantPins = memoize((file: MerchantsFile) =>
+  memoizeOptional((strings: StringsFile | undefined) => {
+    const pins: Array<Feature> = [];
+    for (const merchant of file.merchants) {
+      const pin = merchantPin(file, strings, featureId(merchant.id), merchant, merchant);
+      if (pin !== undefined) pins.push(pin);
+    }
+    return pins;
+  }),
+);
 
 const combinedPins = memoize((containers: ReadonlyArray<Feature>) =>
-  memoize((merchants: ReadonlyArray<Feature>) => containers.concat(merchants)),
+  memoize((merchants: ReadonlyArray<Feature>) =>
+    containers.length === 0
+      ? merchants
+      : merchants.length === 0
+        ? containers
+        : containers.concat(merchants),
+  ),
 );
 
 const selectionByPosition = new WeakMap<Feature["position"], readonly [Feature]>();
@@ -183,6 +198,7 @@ export function useCatalog(
   selected: FeatureId | undefined,
   strings: StringsFile | undefined,
   herbOptions: CatalogHerbOptions,
+  scene = false,
 ) {
   const [allContainers, setAllContainers] = useAtom(allContainersAtom);
   const [hiddenKinds, setHiddenKinds] = useAtom(hiddenContainerKindsAtom);
@@ -201,15 +217,18 @@ export function useCatalog(
   const wantsContainer =
     selected !== undefined && (isContainerId(region, selected) || featuredById.has(selected));
   const fullResult = useOptionalDataAtom(allContainers || wantsContainer, containersAtom(region));
-  const full = successOf(fullResult);
+  const loaded = successOf(fullResult);
+  const full = scene && loaded ? sceneContainers(loaded) : loaded;
   const fullById = containerDetails(full);
   const container =
     selected === undefined ? undefined : (fullById.get(selected) ?? featuredById.get(selected));
   const needsFloorRow = wantsContainer && container === undefined && isSettledFailure(fullResult);
   const floorRows = successOf(useOptionalDataAtom(needsFloorRow, floorContainersAtom(region)));
-  const containerFloorRow = needsFloorRow
+  const row = needsFloorRow
     ? floorRows?.find(({ id }) => containerId(region, id) === selected)
     : undefined;
+  const containerFloorRow =
+    scene && row ? { ...row, floorId: mineChestFloor(row.id, row.floorId) } : row;
   const rows = herbRows(herbs);
   const herb = selected === undefined ? undefined : rows.byId.get(selected);
   const merchantPhases = merchants === undefined ? emptyPhases : phasesByFile(merchants);

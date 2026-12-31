@@ -27,6 +27,7 @@ test("the shortcut list's footer holds only Close", async () => {
   await page.getByRole("button", { name: en.shortcuts.open }).click();
   const dialog = page.getByRole("dialog", { name: en.shortcuts.heading });
   const close = dialog.getByRole("button", { name: en.shortcuts.closeLabel });
+  await expect.element(close).toBeInTheDocument();
   const { buttons } = expectFooter(dialog.element() as HTMLElement, close.element() as HTMLElement);
   expect(buttons).toHaveLength(1);
 });
@@ -42,6 +43,7 @@ test("the progress dialog's actions start its footer and Close ends it", async (
   await page.getByRole("button", { name: en.progress.settings }).click();
   const dialog = page.getByRole("dialog", { name: en.progress.title });
   const close = dialog.getByRole("button", { name: en.progress.closeLabel });
+  await expect.element(close).toBeInTheDocument();
   const { buttons } = expectFooter(dialog.element() as HTMLElement, close.element() as HTMLElement);
   const reset = dialog.getByRole("button", { name: en.progress.reset }).element();
   expect(buttons[0]).toBe(reset);

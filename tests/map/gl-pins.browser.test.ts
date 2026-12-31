@@ -129,6 +129,26 @@ const pair = async (
   return { glLayer, canvasLayer, gl, canvas };
 };
 
+test("a hidden 2D map defers the pin renderer until the layer group is shown", async () => {
+  const { map } = mount([], false);
+  const group = map.getLayerGroup();
+  group.setVisible(false);
+  const detach = attachGlPins(map);
+  try {
+    const art = await pinArtSet(["NoticeBoard", "Whetstone"], [240, 240]);
+    map.addLayer(createFeatureLayer(scattered(8), DEFAULT, art));
+    expect(glPinsLayer(map)).toBeUndefined();
+    group.setVisible(true);
+    const layer = glPinsLayer(map);
+    expect(layer).toBeDefined();
+    group.setVisible(false);
+    group.setVisible(true);
+    expect(glPinsLayer(map)).toBe(layer);
+  } finally {
+    detach();
+  }
+});
+
 test("a pin under the pointer answers on the GL layer as on the canvas", async () => {
   const pins = scattered(60);
   const { gl, canvas } = await pair(pins);

@@ -19,7 +19,7 @@ import {
   successOf,
   useDataAtom,
 } from "../data/atlas-data.ts";
-import { namedItemText } from "../data/names.ts";
+import { namedItemText, regionName } from "../data/names.ts";
 import {
   AtlasEntry,
   BestiaryFile,
@@ -191,7 +191,10 @@ export function hubPages(inputs: SeoInputs, read: ReadJson): ReadonlyArray<Hub> 
     }),
     hub(aboutPage(inputs, lang), { build: inputs.entry.gameBuild }),
     ...inputs.entry.regions.map((region) =>
-      hub(regionPage(inputs, region.id, lang), { region: region.id }),
+      hub(regionPage(inputs, region.id, lang), {
+        region: region.id,
+        regionName: regionName(region, inputs.strings[lang]),
+      }),
     ),
     ...publishedTypes(inputs.site).map((type) => hub(indexPage(inputs, type, lang))),
   ]);

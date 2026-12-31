@@ -63,6 +63,31 @@ function boundedCache(name, limit) {
 const putAsset = boundedCache(assets, 1024);
 const putPage = boundedCache(pages, 64);
 
+// The first navigation predates clients.claim(). Fill gaps from the HTTP cache off the page.
+self.addEventListener("message", (event) => {
+  if (event.data?.type !== "cache-visit" || !Array.isArray(event.data.urls)) return;
+  const files = new Set(event.data.urls).values();
+  async function fill() {
+    for (;;) {
+      const next = files.next();
+      if (next.done) return;
+      try {
+        const url = new URL(next.value);
+        const path = url.pathname;
+        if (url.origin !== self.location.origin || shellFiles.has(path)) continue;
+        const page = path === "/atlas.json" || path.startsWith("/pages/");
+        if (!page && !path.startsWith("/assets/") && !path.startsWith("/data/")) continue;
+        const request = new Request(url, { cache: "force-cache", mode: "same-origin" });
+        const response = await fetch(request);
+        if (cacheable(response)) await (page ? putPage : putAsset)(request, response);
+      } catch {
+        // An unavailable resource must not prevent the rest of the visit being saved.
+      }
+    }
+  }
+  event.waitUntil(Promise.all([fill(), fill(), fill(), fill()]));
+});
+
 // Chromium can request old imports on controllerchange before the activate event runs.
 async function preserveImports() {
   for (const name of await caches.keys()) {

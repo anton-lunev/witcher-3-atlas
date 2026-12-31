@@ -12,6 +12,7 @@ import { SameOriginIcon } from "../map/same-origin-icon.ts";
 import { ZoomFrozenLayer } from "../map/zoom-frozen-layer.ts";
 import { RADIANS_PER_DEGREE, type PlanePoint } from "./model.ts";
 import { isBuilding, pictureCorners, plansOf, settlementCaves, type Plan } from "./plans.ts";
+import { hasFloorGeometryOnly } from "./scene-geometry.ts";
 
 // Metres per screen pixel at which plans appear (docs/ui.md, 6.17).
 export const CAVE_MAX_RESOLUTION = 1.5;
@@ -85,19 +86,21 @@ function drawnPictures(index: InteriorIndex, baseUrl: string): ReadonlyArray<Dra
           },
         ];
       }
-      return pieces.map((floor) => ({
-        plan,
-        level,
-        underground,
-        minZ: floor.minZ,
-        src: baseUrl + floor.image.path,
-        width: floor.image.width,
-        height: floor.image.height,
-        centre: floor.centre,
-        yaw: floor.yaw,
-        metresPerPixel: floor.metresPerPixel,
-        corners: pictureCorners(floor),
-      }));
+      return pieces
+        .filter((floor) => !hasFloorGeometryOnly(floor))
+        .map((floor) => ({
+          plan,
+          level,
+          underground,
+          minZ: floor.minZ,
+          src: baseUrl + floor.image.path,
+          width: floor.image.width,
+          height: floor.image.height,
+          centre: floor.centre,
+          yaw: floor.yaw,
+          metresPerPixel: floor.metresPerPixel,
+          corners: pictureCorners(floor),
+        }));
     });
   });
 }

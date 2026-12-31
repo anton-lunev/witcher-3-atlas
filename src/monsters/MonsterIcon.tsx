@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { pinSymbolsAtom, successOf, useOptionalDataAtom } from "../data/atlas-data.ts";
 import type { BestiaryArtFile } from "../data/schema.ts";
 import { LegendIcon } from "../ui/FilterRow.tsx";
-import { MONSTER_SYMBOL } from "./model.ts";
+import { MONSTER_SYMBOL } from "./symbol.ts";
 
 export function MonsterIcon(props: {
   readonly file: BestiaryArtFile | undefined;

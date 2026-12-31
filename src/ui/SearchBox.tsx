@@ -26,7 +26,7 @@ import {
 } from "react";
 import { Effect, Exit } from "effect";
 import { memoize } from "effect/Function";
-import { AtomRegistry } from "effect/reactivity";
+import { Atom, AtomRegistry } from "effect/reactivity";
 import { useTranslation } from "react-i18next";
 import {
   activeLocaleAtom,
@@ -42,11 +42,10 @@ import {
   useDataAtom,
   useOptionalDataAtom,
 } from "../data/atlas-data.ts";
-import type { ArtFiles, PinSymbolsFile, RegionId, StringId } from "../data/schema.ts";
+import type { ArtFiles, PinSymbolsFile, RegionId, SavePart, StringId } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
-import { useOwnedBadges } from "../saves/owned-words.ts";
-import { noOwnedNamesAtom, ownedNamesAtom } from "../saves/save-view.ts";
-import { busiestRegion, findSources, itemHome, regionTotals } from "../items/sources.ts";
+import type { Owned } from "../saves/owned.ts";
+import { MONSTER_SYMBOL } from "../monsters/symbol.ts";
 import { browserIndex, useMatches, type BrowserIndex } from "../search/client.ts";
 import {
   EXPANDED_LIMIT,
@@ -54,10 +53,8 @@ import {
   type ItemTarget,
   type MonsterTarget,
   labelOf,
-  type SearchData,
   type SearchGroup,
   type SearchIcon,
-  type SearchIndex,
   type SearchRow,
   SEARCH_GROUPS,
   type SearchTarget,
@@ -65,24 +62,28 @@ import {
 import { itemParam, parseRegionSearch } from "../state/url.ts";
 import { leftTabAtom, panelOpenAtom, pickedHerbsAtom } from "../state/preferences.ts";
 import { artFile, usePixelRatio } from "./gameUi.tsx";
-import { MONSTER_SYMBOL } from "../monsters/model.ts";
 import { cancelIntent, onIntent, queueIntent } from "../data/prefetch.ts";
 import { prepareItem, prepareMonster, prepareRegion } from "./prepare.ts";
 import { QUALITY } from "./item-quality.ts";
 import { listLine, listRow } from "./ListRow.tsx";
 
-type BuildIndex = (data: SearchData) => SearchIndex;
-let loadedBuildIndex: BuildIndex | undefined;
-let searchModulePromise: Promise<BuildIndex | null> | undefined;
-function loadBuildIndex(): Promise<BuildIndex | null> {
-  return (searchModulePromise ??= import("../search/index.ts").then(
+type SearchSupport = typeof import("./search-support.ts");
+let loadedSearchSupport: SearchSupport | undefined;
+let searchModulePromise: Promise<SearchSupport | null> | undefined;
+function loadSearchSupport(): Promise<SearchSupport | null> {
+  return (searchModulePromise ??= import("./search-support.ts").then(
     (mod) => {
-      loadedBuildIndex = mod.buildIndex;
-      return mod.buildIndex;
+      loadedSearchSupport = mod;
+      return mod;
     },
     () => null,
   ));
 }
+
+const EMPTY_OWNED: ReadonlyMap<StringId, Owned> = new Map();
+const EMPTY_OWNED_ATOM = Atom.make(EMPTY_OWNED);
+const EMPTY_UNREAD: ReadonlySet<SavePart> = new Set();
+const EMPTY_UNREAD_ATOM = Atom.make(EMPTY_UNREAD);
 
 const symbolFilesById = memoize(
   (file: PinSymbolsFile): ReadonlyMap<string, ArtFiles> =>
@@ -300,19 +301,19 @@ export function SearchBox({
   const [expanded, setExpanded] = useState<ReadonlyArray<SearchGroup>>([]);
   // The index loads on the field's first use, never with the page (docs/ui.md section 6.4).
   const [wanted, setWanted] = useState(false);
-  const [buildSearchIndex, setBuildSearchIndex] = useState<BuildIndex | null | undefined>(
-    () => loadedBuildIndex,
+  const [searchSupport, setSearchSupport] = useState<SearchSupport | null | undefined>(
+    () => loadedSearchSupport,
   );
   useEffect(() => {
-    if (!wanted || buildSearchIndex !== undefined) return;
+    if (!wanted || searchSupport !== undefined) return;
     let active = true;
-    void loadBuildIndex().then((fn) => {
-      if (active) setBuildSearchIndex(() => fn);
+    void loadSearchSupport().then((mod) => {
+      if (active) setSearchSupport(mod);
     });
     return () => {
       active = false;
     };
-  }, [wanted, buildSearchIndex]);
+  }, [wanted, searchSupport]);
   const [controller] = useState(createAutocompleteController);
   const highlighted = useRef<string | null>(null);
   const selectedItem = useRef<string>(undefined);
@@ -326,9 +327,12 @@ export function SearchBox({
   const entry = successOf(useDataAtom(entryAtom));
   const file = successOf(fileResult);
   const index =
-    file === undefined || typeof buildSearchIndex !== "function"
+    file === undefined || searchSupport == null
       ? undefined
-      : browserIndex({ file, strings, legend, entry, language: i18n.language }, buildSearchIndex);
+      : browserIndex(
+          { file, strings, legend, entry, language: i18n.language },
+          searchSupport.buildIndex,
+        );
   const typed = query.trim() !== "";
   const matched = useMatches(index, deferredQuery, region);
   const results = (matched ?? []).map(
@@ -336,10 +340,14 @@ export function SearchBox({
   );
   const moreLabel = (group: SearchGroup, total: number) =>
     t(MORE_LABELS[group], { formatted: formatNumber(total, i18n.resolvedLanguage) });
-  const { line: ownedLine } = useOwnedBadges();
+  const itemsOpen = open && results.some(([group]) => group === "items");
   const owned = useAtomValue(
-    open && results.some(([group]) => group === "items") ? ownedNamesAtom : noOwnedNamesAtom,
+    itemsOpen && searchSupport != null ? searchSupport.ownedNamesAtom : EMPTY_OWNED_ATOM,
   );
+  const unread = useAtomValue(
+    itemsOpen && searchSupport != null ? searchSupport.unreadPartsAtom : EMPTY_UNREAD_ATOM,
+  );
+  const badges = searchSupport?.ownedBadges(unread, t, i18n.language);
   const groups = results.map(([group, label, rows, total]) => {
     const all = expanded.includes(group) || rows.length <= GROUP_PREVIEW;
     const shownCount = all ? Math.min(rows.length, EXPANDED_LIMIT) : GROUP_PREVIEW;
@@ -360,7 +368,7 @@ export function SearchBox({
       optionLabel: labelOf(row),
       mark:
         group === "items" && row.target.kind === "item"
-          ? ownedLine(owned.get(row.target.name), file?.items[row.target.item]?.category)
+          ? badges?.line(owned.get(row.target.name), file?.items[row.target.item]?.category)
           : undefined,
       iconSrc: iconSrc(row.icon, symbolFiles, ratio),
     }));
@@ -398,7 +406,7 @@ export function SearchBox({
         ? t("search.noResults")
         : fileResult._tag === "Success" && file === undefined
           ? t("search.unavailable")
-          : buildSearchIndex === null || isSettledFailure(fileResult)
+          : searchSupport === null || isSettledFailure(fileResult)
             ? t("search.failed")
             : t("search.loading");
 
@@ -443,12 +451,14 @@ export function SearchBox({
   // only a craft gives stays on the page, and from the world view goes where its diagrams are, else
   // to the first region (docs/ui.md section 6.22).
   function itemRegion(target: ItemTarget, loaded: BrowserIndex): RegionId | undefined {
+    const sources = loadedSearchSupport;
+    if (sources === undefined) return region;
     const { file: searched } = loaded;
-    const found = findSources(searched, target.name);
-    const totals = found === undefined ? [] : regionTotals(found);
+    const found = sources.findSources(searched, target.name);
+    const totals = found === undefined ? [] : sources.regionTotals(found);
     const here = region === undefined ? -1 : searched.regions.indexOf(region);
-    const busiest = busiestRegion(totals);
-    const home = found === undefined ? undefined : itemHome(searched, found);
+    const busiest = sources.busiestRegion(totals);
+    const home = found === undefined ? undefined : sources.itemHome(searched, found);
     return totals.some((total) => total.region === here)
       ? region
       : busiest !== undefined
@@ -539,14 +549,14 @@ export function SearchBox({
       AtomRegistry.getResult(registry, searchAtom),
       Effect.orElseSucceed(AtomRegistry.getResult(registry, legendAtom), () => undefined),
     ]);
-    const [exit, build] = await Promise.all([Effect.runPromiseExit(read), loadBuildIndex()]);
-    if (Exit.isFailure(exit) || build === null) return undefined;
+    const [exit, support] = await Promise.all([Effect.runPromiseExit(read), loadSearchSupport()]);
+    if (Exit.isFailure(exit) || support === null) return undefined;
     const [loaded, loadedLegend] = exit.value;
     return loaded === undefined
       ? undefined
       : browserIndex(
           { file: loaded, strings, legend: loadedLegend, entry, language: i18n.language },
-          build,
+          support.buildIndex,
         );
   }
 

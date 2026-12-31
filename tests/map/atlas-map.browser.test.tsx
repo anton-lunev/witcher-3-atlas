@@ -14,6 +14,7 @@ import { render } from "vitest-browser-react";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
 import { AtlasMap, type AtlasMapProps } from "../../src/map/AtlasMap.tsx";
 import { readCamera, type Camera } from "../../src/map/camera.ts";
+import { createFeatureLayer } from "../../src/map/features.ts";
 import { warmNextTiles } from "../../src/map/first-frame.ts";
 import { firstTile } from "../../src/map/first-tile.ts";
 import { createBaseLayers, createOverviewLayer } from "../../src/map/layers.ts";
@@ -21,6 +22,7 @@ import { useMap } from "../../src/map/MapContext.ts";
 import { addMirrors } from "../../src/map/mirror.ts";
 import { layerExtent, projectionFor, viewExtent } from "../../src/map/region.ts";
 import { holdTileBytes, tileBytes } from "../../src/map/tile-bytes.ts";
+import { GL_DRAWS_PINS } from "../../src/map/zoom-frozen-layer.ts";
 import { layerOf, LEVELS, recordImages, renderComplete, settled } from "../browser.ts";
 import { BOTH, FINER, FINER_LAYERS, NONE, POINT, regionOf } from "./atlas-map-fixture.ts";
 import "../../src/i18n/i18n.ts";
@@ -209,6 +211,51 @@ test("the map draws a bitmap from tile bytes and releases it on unmount", async 
   expect(alphaAt(map, [0, 0])).toBe(255);
   await screen.unmount();
   expect(bitmap.width).toBe(0);
+});
+
+test("a direct 3D visit can enable the 2D pin renderer and releases it on unmount", async () => {
+  const { map, base, screen } = await mount({ scene: true, region: NONE });
+  map.addLayer(createFeatureLayer([], { hiddenCategories: [], hiddenExpansions: [] }, undefined));
+  expect(map.get(GL_DRAWS_PINS)).toBeUndefined();
+  await screen.rerender(frame({ ...base, scene: false }));
+  await expect.poll(() => map.get(GL_DRAWS_PINS)).toBe(true);
+  await screen.unmount();
+  expect(map.get(GL_DRAWS_PINS)).toBe(false);
+});
+
+test("3D skips the mirror's tile requests and keeps it out of the render loop", () => {
+  const fetches = vi.spyOn(window, "fetch").mockImplementation(async () => new Response());
+  const map = new OlMap({ target: document.createElement("div"), controls: [], interactions: [] });
+  map.setSize([512, 512]);
+  map.getView().setCenter([0, 0]);
+  map.getView().setResolution(8);
+  const group = map.getLayerGroup();
+  group.setVisible(false);
+  const remove = addMirrors(map, BOTH);
+  const layersInFrame = () => {
+    let count: number | undefined;
+    map.once("postrender", ({ frameState }) => {
+      count = frameState?.layerStatesArray.length;
+    });
+    map.renderSync();
+    return count;
+  };
+  try {
+    expect(layersInFrame()).toBe(0);
+    map.dispatchEvent("rendercomplete");
+    expect(fetches).not.toHaveBeenCalled();
+    group.setVisible(true);
+    expect(layersInFrame()).toBe(1);
+    map.dispatchEvent("rendercomplete");
+    expect(fetches).toHaveBeenCalled();
+    group.setVisible(false);
+    expect(layersInFrame()).toBe(0);
+    group.setVisible(true);
+    expect(layersInFrame()).toBe(1);
+  } finally {
+    remove();
+    map.dispose();
+  }
 });
 
 test("idle prefetch skips an adjacent tile the mirror is already fetching", () => {

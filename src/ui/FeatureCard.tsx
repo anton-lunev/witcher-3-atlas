@@ -1,5 +1,13 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
-import { useRef, useState, type MouseEventHandler, type ReactNode, type Ref } from "react";
+import {
+  lazy,
+  Suspense,
+  useRef,
+  useState,
+  type MouseEventHandler,
+  type ReactNode,
+  type Ref,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { QuestLink } from "../quests/QuestLink.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -20,7 +28,6 @@ import {
   textOf,
 } from "../data/names.ts";
 import type { Feature, FeatureId, MerchantId, Quest, RegionId } from "../data/schema.ts";
-import { GwentPlayerSection } from "../gwent/GwentPlayerSection.tsx";
 import { formatList } from "../i18n/numbers.ts";
 import { cardExpandedAtom } from "../state/preferences.ts";
 import { CARD_COMPACT_PERCENT, cardPanel } from "./classes.ts";
@@ -28,6 +35,10 @@ import { ActionRow } from "./ActionRow.tsx";
 import { CardHeader } from "./CardHeader.tsx";
 import { FoundHeaderCheck, FoundToggle, useFooterToggle } from "./FoundToggle.tsx";
 import { GuideLinks, useGuideSites } from "./GuideLinks.tsx";
+
+const LazyGwentPlayerSection = lazy(() =>
+  import("../gwent/GwentPlayerSection.tsx").then((mod) => ({ default: mod.GwentPlayerSection })),
+);
 
 interface Entrance {
   readonly building: boolean;
@@ -161,13 +172,17 @@ export function FeatureCard({
           )}
           {props.details}
           {props.feature?.pin.pinType === "GwentPlayer" ? (
-            <GwentPlayerSection
-              feature={props.feature.pin.id}
-              region={props.feature.region}
-              onSelectPlace={props.onSelectPlace}
-            />
+            <Suspense fallback={null}>
+              <LazyGwentPlayerSection
+                feature={props.feature.pin.id}
+                region={props.feature.region}
+                onSelectPlace={props.onSelectPlace}
+              />
+            </Suspense>
           ) : props.merchant === undefined ? null : (
-            <GwentPlayerSection merchant={props.merchant.id} region={props.merchant.region} />
+            <Suspense fallback={null}>
+              <LazyGwentPlayerSection merchant={props.merchant.id} region={props.merchant.region} />
+            </Suspense>
           )}
         </div>
       </div>

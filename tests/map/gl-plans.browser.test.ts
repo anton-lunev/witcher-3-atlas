@@ -120,6 +120,17 @@ const plansOn = (gl: boolean, resolution = 0.125, plans = PLANS(), pixelRatio = 
   return { ...mountedMap, overlay };
 };
 
+test("a late WebGL handoff releases an unfinished canvas plan", () => {
+  const overlay = createIndoorOverlay(PLANS(), "", 0.0625);
+  overlay.show(LEVELS, id("house"));
+  const entry = mount([overlay.layer], false, 0.125);
+  expect(entry.map.getLoadingOrNotReady()).toBe(true);
+  entry.detach = attachGlPins(entry.map);
+  entry.map.renderSync();
+  expect(entry.map.get(GL_DRAWS_PINS)).toBe(true);
+  expect(entry.map.getLoadingOrNotReady()).toBe(false);
+});
+
 const pixels = (map: OlMap, target: HTMLElement): Uint8ClampedArray =>
   mapPixels(map, target, WIDTH, HEIGHT);
 

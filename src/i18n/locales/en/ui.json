@@ -107,6 +107,21 @@
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out"
   },
+  "scene": {
+    "surface": "Return to surface",
+    "show": "3D view",
+    "short": "3D",
+    "north": "Face north",
+    "turnLeft": "Turn left",
+    "turnRight": "Turn right",
+    "tiltMore": "Tilt towards the horizon",
+    "tiltLess": "Tilt towards the map",
+    "loading": "Loading the 3D view…",
+    "unsupported": "This browser cannot draw the 3D view, so the map stays flat.",
+    "failed": "The 3D view did not load, so the map is flat again.",
+    "incomplete": "Part of the 3D view did not load.",
+    "dismiss": "Dismiss"
+  },
   "feature": {
     "card": "Selected place",
     "goInside": "Go inside",
@@ -294,12 +309,14 @@
     "withKey": "{{label}} ({{key}})",
     "keys": {
       "space": "Space",
-      "enter": "Enter"
+      "enter": "Enter",
+      "shift": "Shift"
     },
     "closeLabel": "Close shortcuts",
     "pan": "Move the map (map focused)",
     "goInside": "Go inside the selected place (map focused)",
-    "results": "Move through and choose search results"
+    "results": "Move through and choose search results",
+    "orbit": "Turn and tilt the 3D view, while the map has focus"
   },
   "interior": {
     "onMap": "Indoor maps",

@@ -12,6 +12,7 @@ import {
 } from "../../src/data/atlas-data.ts";
 import { RegionId } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
+import { seedAtom } from "../../src/seo/page-atoms.ts";
 import {
   layerOf,
   manifestOf,
@@ -376,6 +377,49 @@ test("while the retry of a failed load is in flight the page shows the loading s
   await expect.element(page.getByText(en.region.loading)).toBeVisible();
   await settled();
   expect(failedHeading().query()).toBeNull();
+});
+
+test("a prerendered page's region picker keeps its name while the manifest and strings load", async () => {
+  const answer = serve(FILES).getMockImplementation();
+  if (answer === undefined) throw new Error("No served files");
+  let releaseManifest = () => {};
+  let releaseStrings = () => {};
+  const manifest = new Promise<void>((resolve) => (releaseManifest = resolve));
+  const strings = new Promise<void>((resolve) => (releaseStrings = resolve));
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (url.includes(MANIFEST)) await manifest;
+    if (url.includes("/data/strings/")) await strings;
+    return answer(input, init);
+  });
+  const picker = page.getByRole("button", {
+    name: en.region.switch.replace("{{name}}", "Fixture Land"),
+  });
+  const registry = AtomRegistry.make({
+    initialValues: [
+      [
+        seedAtom,
+        {
+          region: "fixture-land",
+          regionName: "Fixture Land",
+          page: {
+            path: "/fixture-land",
+            head: { title: "", description: "", lang: "en", alternates: [], jsonLd: [] },
+          },
+        },
+      ],
+    ],
+  });
+  await openApp("/fixture-land", registry);
+  await expect.element(page.getByText(en.region.loading)).toBeVisible();
+  await expect.element(picker).toBeVisible();
+  await expect.element(page.getByRole("link", { name: en.nav.worldMap })).toBeVisible();
+  releaseManifest();
+  await expect.element(map()).toBeVisible();
+  await expect.element(picker).toBeVisible();
+  releaseStrings();
+  await settled();
+  await expect.element(picker).toBeVisible();
 });
 
 test("a retry that fails shows the failed load", async () => {

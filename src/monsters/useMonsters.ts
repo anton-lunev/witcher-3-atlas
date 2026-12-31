@@ -7,7 +7,7 @@ import {
   isSettledFailure,
   monstersAtom,
   successOf,
-  useDataAtom,
+  useDeferredDataAtom,
 } from "../data/atlas-data.ts";
 import { catalogFeature } from "../data/catalog.ts";
 import type {
@@ -101,14 +101,18 @@ export function useMonsters(
   region: RegionId,
   selected: FeatureId | undefined,
   strings: StringsFile | undefined,
+  panelOpen: boolean,
   shown?: BestiaryId,
 ) {
   const [filters, setFilters] = useAtom(filtersAtom);
-  const bestiaryResult = useDataAtom(bestiaryAtom);
-  const bestiary = successOf(bestiaryResult);
-  const file = successOf(useDataAtom(monstersAtom(region)));
-  const index = bestiary === undefined ? undefined : bestiaryIndex(bestiary);
   const on = filters.monsters === true;
+  // Selected nests and guarded treasure can link encounters even with the layer switched off.
+  const wanted = on || panelOpen || selected !== undefined || shown !== undefined;
+  // Keep the previous tab's rows intact while the next panel loads.
+  const bestiaryResult = useDeferredDataAtom(wanted, false, bestiaryAtom);
+  const bestiary = successOf(bestiaryResult);
+  const file = successOf(useDeferredDataAtom(wanted, false, monstersAtom(region)));
+  const index = bestiary === undefined ? undefined : bestiaryIndex(bestiary);
   const hidden = filters.hiddenFamilies ?? NO_FAMILIES;
   const spawn =
     selected === undefined || file === undefined ? undefined : spawnsById(file).get(selected);

@@ -6,7 +6,8 @@ import { containerFilters } from "../data/catalog.ts";
 import { Expansion, ItemId, QuestId, QuestType, type RegionId } from "../data/schema.ts";
 import { browserLocale } from "../i18n/locales.ts";
 import { locales } from "../i18n/settings.ts";
-import { type BrowseFilters, NO_FILTERS } from "../items/browse.ts";
+import type { BrowseFilters } from "../items/browse.ts";
+import { NO_FILTERS } from "../items/browse-defaults.ts";
 
 // `hiddenCategories` is plain strings, so a later version's extra categories still decode.
 export const Filters = Schema.Struct({
@@ -87,6 +88,7 @@ export const overviewAtom = preference(
 );
 
 export const placeNamesAtom = preference("atlas.placeNames", Schema.Boolean, () => true);
+export const sceneAtom = preference("atlas.scene", Schema.Boolean, () => false);
 
 export const LeftTab = Schema.Literals([
   "filters",

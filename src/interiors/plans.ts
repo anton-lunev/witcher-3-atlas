@@ -18,6 +18,7 @@ import {
   type MappedFloor,
   type PlanePoint,
 } from "./model.ts";
+import { hasFloorGeometryOnly } from "./scene-geometry.ts";
 
 // The whole plan of a place: the game cuts a cave into separately triggered pieces, one picture
 // each, and draws only the piece the player stands in. Without the browser: tests load it in Node.
@@ -190,7 +191,9 @@ function distanceToFloor(floor: InteriorFloor, position: WorldPosition): number 
 
 const groupable = (interior: Interior): boolean =>
   interior.kind === "entity" &&
-  interior.floors.some((floor) => isMapped(floor) && floor.name !== "");
+  interior.floors.some(
+    (floor) => isMapped(floor) && !hasFloorGeometryOnly(floor) && floor.name !== "",
+  );
 
 // Entity-kind pieces of one cave share their layer and picture name stem and touch in plan.
 // A component-kind interior is a building whose floors are already together.
@@ -365,7 +368,7 @@ export function planAt(
 }
 
 const pictureHolds = (piece: MappedFloor, point: PlanePoint): boolean =>
-  pointInPolygon(pictureCorners(piece), point);
+  pointInPolygon(hasFloorGeometryOnly(piece) ? piece.footprint : pictureCorners(piece), point);
 
 // A floor's stop: its own when it has no picture, else its level's.
 export function stopOf(plan: Plan, floor: FloorId): number {

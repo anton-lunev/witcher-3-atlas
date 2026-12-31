@@ -2086,6 +2086,9 @@ export const AtlasEntry = Schema.Struct({
       // True when the region's herbs file carries IdTags, so a save tracks its herbs. Absent in
       // extracts before 2026-12-11 and for a region without herbs.
       herbTags: Schema.optionalKey(Schema.Literal(true)),
+      // The region's 3D pack relative to atlas.json (docs/3d-integration.md); absent without one,
+      // and then the region has no 3D view.
+      scene: Schema.optionalKey(Schema.String),
     }),
   ),
   locales: Schema.Array(

@@ -4,6 +4,7 @@ import { isDeepStrictEqual, parseArgs } from "node:util";
 import { Predicate, Schema } from "effect";
 import sharp from "sharp";
 import { completionKeys, completionTags, type GroupKeys } from "../src/data/completion.ts";
+import { SceneManifest } from "../src/data/scene-schema.ts";
 import {
   AtlasEntry,
   BestiaryFile,
@@ -66,6 +67,7 @@ const GAME_FILE_EXTENSIONS = new Set([
 
 const decodeAtlas = Schema.decodeUnknownSync(AtlasEntry);
 const decodeRegion = Schema.decodeUnknownSync(RegionManifest);
+const decodeScene = Schema.decodeUnknownSync(SceneManifest);
 const decodeInteriors = Schema.decodeUnknownSync(InteriorIndex);
 const decodeFeatures = Schema.decodeUnknownSync(FeaturesFile);
 const decodeQuests = Schema.decodeUnknownSync(QuestIndex);
@@ -127,6 +129,42 @@ function checkTiles(
   const prefix = tileFolder === "." ? "" : `${tileFolder}/`;
   for (const name of files.keys()) {
     if (name.startsWith(prefix) && !listed.has(name)) problems.add(`stray tile: ${name}`);
+  }
+}
+
+function checkScene(
+  scene: SceneManifest,
+  path: string,
+  region: string,
+  requireHashed: (file: string) => void,
+  problems: Set<string>,
+): void {
+  if (scene.region !== region) problems.add(`scene of ${region} names ${scene.region}`);
+  const dir = posix.dirname(path);
+  const asset = (file: string) => {
+    // Staging moves shared textures and trees one directory up (tools/scene/stage.ts).
+    if (!/^(?:\.\.\/shared\/)?[-a-z0-9]+\.[0-9a-f]{16}\.(?:bin|webp)$/u.test(file))
+      problems.add(`invalid scene asset: ${file} in ${path}`);
+    else requireHashed(posix.join(dir, file));
+  };
+  asset(scene.overview.file);
+  asset(scene.ground);
+  asset(scene.surfaces);
+  if (scene.trees) asset(scene.trees.file);
+  for (const kind of ["roof", "facade", "prop"] as const) {
+    const { count, files } = scene.materials[kind];
+    if (count && !files.length) problems.add(`missing ${kind} materials in ${path}`);
+    for (const file of files) asset(file);
+  }
+  for (const library of scene.libraries) {
+    asset(library.file);
+    if (library.preview !== undefined) asset(library.preview);
+  }
+  for (const chunk of [...scene.chunks, ...(scene.details ?? [])]) {
+    asset(chunk.file);
+    for (const index of chunk.libraries)
+      if (index >= scene.libraries.length)
+        problems.add(`unknown library ${index} for chunk ${chunk.id} in ${path}`);
   }
 }
 
@@ -422,6 +460,16 @@ export function validateDist(
   // A file that does not decode is reported once; the Gwent checks then skip what it would list.
   let regionsRead = true;
   for (const region of atlas.regions) {
+    if (region.scene !== undefined) {
+      const path = region.scene;
+      if (!/^scenes\/[-a-z0-9]+\/scene\.[0-9a-f]{16}\.json$/u.test(path))
+        problems.add(`invalid scene path: ${path}`);
+      else {
+        requireHashed(path);
+        const scene = readManifest(path, decodeScene);
+        if (scene) checkScene(scene, path, region.id, requireHashed, problems);
+      }
+    }
     const manifest = readManifest(region.manifest, decodeRegion);
     if (manifest === undefined) {
       regionsRead = false;

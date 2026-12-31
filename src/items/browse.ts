@@ -15,9 +15,9 @@ import { baseOf } from "../gwent/checklist.ts";
 import { fold, tokenize } from "../search/normalize.ts";
 import { type ItemSources, type Source, type SourceHow, findSources } from "./sources.ts";
 import { AutoLevelChoice, matchesAutoLevel } from "./auto-level.ts";
+import { ALL_CATEGORIES } from "./browse-defaults.ts";
 
-// docs/ui.md section 6.25: Show on map draws at most this many items' places at once.
-export const MAP_ITEMS_MAX = 100;
+export { ALL_CATEGORIES, MAP_ITEMS_MAX, NO_FILTERS } from "./browse-defaults.ts";
 // docs/ui.md section 6.25: rows are shown a page at a time.
 export const ROWS_PER_PAGE = 100;
 export const LEVEL_MIN = 1;
@@ -94,15 +94,6 @@ export const BrowseFilters = Schema.Struct({
   autoLevel: Schema.optionalKey(AutoLevelChoice),
 });
 export type BrowseFilters = typeof BrowseFilters.Type;
-
-export const ALL_CATEGORIES = "all";
-export const NO_FILTERS: BrowseFilters = {
-  text: "",
-  category: ALL_CATEGORIES,
-  quality: "any",
-  expansion: "all",
-  sort: "level",
-};
 
 export interface BrowseRow {
   readonly item: SearchItem;

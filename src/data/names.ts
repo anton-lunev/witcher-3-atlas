@@ -96,7 +96,9 @@ export function featureDescription(
 
 // The game's text markup: <br> breaks a line; colour, font and icon tags have no plain-text form.
 export function plainGameText(text: string): string {
-  return text.replaceAll(/<br\s*\/?>/giu, "\n").replaceAll(/<[^>]*>/gu, "");
+  return text.includes("<")
+    ? text.replaceAll(/<br\s*\/?>/giu, "\n").replaceAll(/<[^>]*>/gu, "")
+    : text;
 }
 
 // The game's English table ends four diagram names with this (docs/ui.md §6.8).

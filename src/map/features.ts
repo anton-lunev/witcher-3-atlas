@@ -313,7 +313,7 @@ class PinCluster extends Cluster<PinFeature> {
   private readonly mode: () => ClusterMode;
   readonly dense: boolean;
   private readonly alone: (pin: FeatureLike) => boolean;
-  private readonly orderOf: (pin: FeatureLike) => number;
+  private readonly orderOf: (pin: FeatureLike) => number | undefined;
   private readonly normal = new Map<string | number, Feature>();
   private normalBuilt = false;
   private visibleCache: VisiblePins | undefined;
@@ -373,7 +373,7 @@ class PinCluster extends Cluster<PinFeature> {
     mode: () => ClusterMode,
     dense: boolean,
     alone: (pin: FeatureLike) => boolean,
-    orderOf: (pin: FeatureLike) => number,
+    orderOf: (pin: FeatureLike) => number | undefined,
   ) {
     super(options);
     // Cluster features are immutable; skip per-feature listeners. Not @api: recheck past ol 10.11.0.
@@ -462,6 +462,13 @@ class PinCluster extends Cluster<PinFeature> {
       this.restFrom = undefined;
       this.sameDraw = false;
     }
+  }
+
+  clusterOf(pins: ReadonlyArray<PinFeature>, at: Coordinate): Feature {
+    const [only] = pins;
+    return pins.length === 1 && only !== undefined
+      ? this.makeSingleton(only, at[0] ?? 0, at[1] ?? 0)
+      : this.makeCluster(new Point(at), [...pins]);
   }
 
   // The key of the step drawn now.
@@ -799,18 +806,18 @@ class PinCluster extends Cluster<PinFeature> {
     this.changed();
   }
 
-  private visiblePins(): VisiblePins {
+  visiblePins(): VisiblePins {
     const version = this.mode().groupVersion;
     const sourceRevision = this.source?.getRevision();
     const cached = this.visibleCache;
     if (cached?.version === version && cached.sourceRevision === sourceRevision) return cached;
     // The source hands pins back in its spatial index's order, which follows what was added and
     // removed before; data order keeps the groups and their stacking the same on every load.
-    const unordered = this.source?.getFeatures() ?? [];
-    const orders = unordered.map((pin) => this.orderOf(pin));
-    const sourcePins = [...unordered.keys()]
-      .sort((one, other) => (orders[one] ?? 0) - (orders[other] ?? 0))
-      .map((at) => unordered[at]);
+    const sourcePins: Array<PinFeature> = [];
+    for (const pin of this.source?.getFeatures() ?? []) {
+      const order = this.orderOf(pin);
+      if (order !== undefined) sourcePins[order] = pin;
+    }
     const pins: Array<PinFeature> = [];
     const rawX: Array<number> = [];
     const rawY: Array<number> = [];
@@ -1065,7 +1072,7 @@ export function createFeatureLayer(
     features: new WeakMap(),
   };
   const pins = features.map((feature, order) => mapPin(state, feature, order));
-  const orderOf = (member: FeatureLike): number => state.features.get(member)?.order ?? 0;
+  const orderOf = (member: FeatureLike) => state.features.get(member)?.order;
   // Reusable singleton clusters: avoids allocating thousands of Features and Points across zoom steps.
   const singletons = new WeakMap<
     PinFeature,
@@ -1090,7 +1097,7 @@ export function createFeatureLayer(
       );
       return feature;
     }
-    const ordered = members.toSorted((one, other) => orderOf(one) - orderOf(other));
+    const ordered = members.toSorted((one, other) => (orderOf(one) ?? 0) - (orderOf(other) ?? 0));
     const feature = stamped(silentCluster(point));
     const atlas: Array<AtlasFeature> = [];
     let shared: string | undefined;
@@ -1436,6 +1443,7 @@ const indoorPinsOf = (
   state: PinLayerState,
   levelOf: IndoorPins["levelOf"],
 ): ReadonlyArray<AtlasFeature> => {
+  if (levelOf === NO_INDOOR.levelOf) return [];
   if (state.indoorPins !== undefined && state.indoorLevelOf === levelOf) return state.indoorPins;
   const list = state.inventory.filter((feature) => levelOf(feature) !== undefined);
   state.indoorPins = list;
@@ -1601,21 +1609,37 @@ export function placeRanks(layer: BaseLayer): PlaceRanks {
   const { inventory, regionPins = inventory } = stateOf(layer);
   const known = ranks.get(regionPins);
   if (known !== undefined) return known;
-  const counted = regionPins.filter(({ pinType }) => !LOW_VALUE.has(pinType));
-  const scores = new Map(
-    regionPins
-      .filter(({ pinType }) => isFastTravel(pinType))
-      .map((place) => [
-        place.id,
-        counted.filter(
-          (other) =>
+  const grid = new Map<number | string, AtlasFeature[]>();
+  for (const pin of regionPins) {
+    if (LOW_VALUE.has(pin.pinType)) continue;
+    const key = gridKey(
+      Math.floor(pin.position.x / HUB_METRES),
+      Math.floor(pin.position.y / HUB_METRES),
+    );
+    const cell = grid.get(key);
+    if (cell) cell.push(pin);
+    else grid.set(key, [pin]);
+  }
+  const scores = new Map<FeatureId, number>();
+  for (const place of regionPins) {
+    if (!isFastTravel(place.pinType)) continue;
+    const { x, y } = place.position;
+    const cx = Math.floor(x / HUB_METRES);
+    const cy = Math.floor(y / HUB_METRES);
+    let score = 0;
+    for (let dx = -1; dx <= 1; dx++)
+      for (let dy = -1; dy <= 1; dy++) {
+        const cell = grid.get(gridKey(cx + dx, cy + dy));
+        if (!cell) continue;
+        for (const other of cell)
+          if (
             other !== place &&
-            (other.position.x - place.position.x) ** 2 +
-              (other.position.y - place.position.y) ** 2 <=
-              HUB_METRES ** 2,
-        ).length,
-      ]),
-  );
+            (other.position.x - x) ** 2 + (other.position.y - y) ** 2 <= HUB_METRES ** 2
+          )
+            score++;
+      }
+    scores.set(place.id, score);
+  }
   const ranked = [...scores].filter(([, score]) => score > 0).sort(([, a], [, b]) => b - a);
   const top = new Set(ranked.slice(0, Math.ceil(scores.size / HUB_SHARE)).map(([id]) => id));
   const result = { scores, top };
@@ -1781,6 +1805,45 @@ export const pinClusterSource = (layer: BaseLayer): PinCluster | undefined => pi
 
 export type PinClusterSource = PinCluster;
 
+// Whether the layer's place names are drawn apart from its pins, as `placeOf` gives them.
+export const layerDrawsNames = (layer: BaseLayer): boolean => stateOf(layer).separateLabels;
+
+// What the 3D view groups on the screen instead of on the ground.
+export interface ScenePins {
+  // Changes with the pins shown and the grouping, not with how a pin looks.
+  readonly key: string;
+  readonly pins: ReadonlyArray<Feature<Point>>;
+  readonly xs: Float64Array;
+  readonly ys: Float64Array;
+  // Fast travel, which never joins a group.
+  readonly alone: Uint8Array;
+  readonly selected: FeatureId | undefined;
+  // The CSS px within which pins join.
+  readonly distance: number;
+}
+
+export function scenePins(layer: BaseLayer, resolution: number): ScenePins | undefined {
+  const source = pinClusterOf(layer);
+  if (source === undefined) return undefined;
+  const state = stateOf(layer);
+  const visible = source.visiblePins();
+  const apart = (!source.dense && !state.grouped) || resolution <= state.split * SPLIT_TOLERANCE;
+  const distance = apart ? STACK_DISTANCE : source.dense ? DENSE_CELL : CLUSTER_DISTANCE;
+  return {
+    ...visible,
+    key: `${getUid(source)}|${visible.version}|${visible.sourceRevision}|${state.selected ?? ""}|${distance}`,
+    selected: state.selected,
+    distance,
+  };
+}
+
+// A group the 3D view made, with the looks, hover and members of a 2D one.
+export const sceneCluster = (
+  layer: BaseLayer,
+  pins: ReadonlyArray<Feature<Point>>,
+  at: Coordinate,
+): Feature | undefined => pinClusterOf(layer)?.clusterOf(pins, at);
+
 // The clusters as they draw now, bottom first, and the epoch of the kept step lists they come from.
 export const drawnClusters = (layer: BaseLayer): ReadonlyArray<FeatureLike> =>
   pinClusterOf(layer)?.drawList() ?? [];
@@ -1817,6 +1880,23 @@ export function levelBadgeStyle(layer: BaseLayer, cluster: FeatureLike): Style |
   const selected = state.selected === only.id;
   const styles = state.styles.pin(only.pinType, selected, false, badge, isFound(state, only.id));
   return Array.isArray(styles) ? styles.at(-1) : undefined;
+}
+
+export function sceneFloor(layer: BaseLayer, pin: PinFeature): IndoorAt | undefined {
+  const state = stateOf(layer);
+  const place = state.features.get(pin);
+  return place && state.indoor.levelOf(place.feature);
+}
+
+export function sceneHeight(
+  layer: BaseLayer,
+  pin: PinFeature,
+  inside: boolean,
+): number | undefined {
+  const feature = stateOf(layer).features.get(pin)?.feature;
+  if (!feature || (feature.pinType !== "Entrance" && !(inside && feature.floorId)))
+    return undefined;
+  return feature.position.z;
 }
 
 export const layerLevelOf = (layer: BaseLayer): IndoorPins["levelOf"] =>

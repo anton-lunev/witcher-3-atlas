@@ -12,6 +12,7 @@ test("the completion card opens on hover without taking focus, and View opens it
   await page.viewport(1440, 900);
   await openApp("/fixture-land");
   const trigger = page.getByRole("button", { name: en.completion.details, exact: true });
+  await expect.element(viewButton()).toBeEnabled();
   viewButton().element().focus();
   await trigger.hover();
   const card = page.getByRole("dialog", { name: en.completion.details });

@@ -15,3 +15,5 @@ seo-changed.txt
 /shard-durations*.json
 /.shard-durations/
 public/readme/
+/.atlas-scenes/
+/.local-atlas/

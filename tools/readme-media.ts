@@ -49,7 +49,7 @@ const CASTLE_FLOOR = "CCD296C5-4E03F5A8-1D881289-D4CB6E63.0744F597-4EE6B037-4E80
 
 const isPicture = (request: Request): boolean =>
   ["fetch", "image"].includes(request.resourceType()) &&
-  /^\/data\/.+\.(?:webp|png|svg)$/u.test(new URL(request.url()).pathname);
+  /^\/(?:data|scenes)\/.+\.(?:webp|png|svg|bin)$/u.test(new URL(request.url()).pathname);
 
 function watchPictures(page: Page): () => number {
   const inFlight = new Set<Request>();
@@ -144,7 +144,27 @@ interface Shot {
   readonly take: (page: Page) => Promise<void>;
 }
 
+async function landscape(page: Page, path: string): Promise<void> {
+  await open(page, path);
+  await page.locator(".atlas-map-scene canvas").first().waitFor();
+  await page.getByRole("button", { name: en.filters.viewOptions }).click();
+  await page.getByText(en.filters.hideAll, { exact: true }).click();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Signpost pin filter (RoadSign)" }).click();
+  await page.mouse.move(0, 0);
+  await page.waitForLoadState("networkidle");
+  await settle(page);
+}
+
 const SHOTS: ReadonlyArray<Shot> = [
+  {
+    name: "novigrad-3d",
+    take: (page) => landscape(page, `/${VELEN}?x=520&y=1815&res=0.4&tilt=60&turn=18`),
+  },
+  {
+    name: "kaer-morhen-3d",
+    take: (page) => landscape(page, "/kaer-morhen?x=-57&y=32&res=0.31&tilt=60&turn=12"),
+  },
   {
     name: "world-view",
     take: async (page) => {

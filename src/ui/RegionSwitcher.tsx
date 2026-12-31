@@ -1,4 +1,6 @@
 import { useRegionIntent } from "./prepare.ts";
+import { useAtomValue } from "@effect/atom-react";
+import { sceneAtom } from "../state/preferences.ts";
 import { createLink } from "@tanstack/react-router";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
@@ -38,7 +40,10 @@ export function RegionSwitcher(props: {
   // Hub art and cameras are only shown in the open menu, so a region page does not fetch world-view.json on load.
   const world = successOf(useOptionalDataAtom(opened, worldViewAtom));
   // As the world view lists them: Velen's two hubs are two entries, each with its own camera.
-  const places = opened ? worldPlaces(world?.hubs ?? [], props.regions, props.strings) : [];
+  const preferScene = useAtomValue(sceneAtom);
+  const places = opened
+    ? worldPlaces(world?.hubs ?? [], props.regions, props.strings, preferScene)
+    : [];
   const here = places.filter((place) => place.region === props.current);
   const map = here.find((place) => place.hub?.camera === undefined) ?? here[0];
   return (
@@ -66,7 +71,7 @@ export function RegionSwitcher(props: {
           sideOffset={4}
           className={popupSurface({ fill: "glass", className: "max-w-(--available-width)" })}
         >
-          {places.map(({ key, region, hub, name }) => {
+          {places.map(({ key, region, hub, name, search }) => {
             const current = key === map?.key;
             // The first hub reuses its region's row so loading the hub data keeps menu focus.
             const value =
@@ -86,7 +91,7 @@ export function RegionSwitcher(props: {
                     to="/$region"
                     {...intent(region)}
                     params={{ region }}
-                    search={hub?.camera ?? {}}
+                    search={search}
                     currentMap={current}
                   />
                 }

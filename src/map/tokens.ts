@@ -19,45 +19,36 @@ const scaleOf = (style: CSSStyleDeclaration, name: string): number => {
   return Number.isFinite(value) && value > 0 ? value : 1;
 };
 
-// A custom property's computed value is its text, so the colour is read from a probe's `color`.
-function resolveColour(probe: HTMLElement, name: string): string {
-  probe.style.color = `var(${name})`;
-  return getComputedStyle(probe).color;
-}
+let measure: OffscreenCanvasRenderingContext2D | null | undefined;
 
 // docs/ui.md section 7.3: measured on a 1000 px "H".
 function capScale(family: string, cap: number): number {
-  const context = new OffscreenCanvas(1, 1).getContext("2d");
-  if (context === null) return 1;
-  context.font = `1000px ${family}`;
-  const drawn = context.measureText("H").actualBoundingBoxAscent;
+  if (measure === undefined) measure = new OffscreenCanvas(1, 1).getContext("2d");
+  if (measure === null) return 1;
+  measure.font = `1000px ${family}`;
+  const drawn = measure.measureText("H").actualBoundingBoxAscent;
   return Number.isFinite(cap) && drawn > 0 ? (cap * 1000) / drawn : 1;
 }
 
 export function readMapTokens(root: HTMLElement): MapTokens {
-  const probe = document.createElement("span");
-  probe.style.display = "none";
-  root.append(probe);
   const style = getComputedStyle(root);
   const font = style.getPropertyValue("--font-w3").trim();
-  try {
-    return {
-      outline: resolveColour(probe, "--w3-pin-outline"),
-      accent: resolveColour(probe, "--w3-accent"),
-      quest: resolveColour(probe, "--w3-quest"),
-      label: resolveColour(probe, "--w3-pin-label"),
-      shadow: resolveColour(probe, "--w3-pin-shadow"),
-      // The cluster badge has no original (docs/ui.md section 12).
-      badgeFill: resolveColour(probe, "--w3-row"),
-      badgeText: resolveColour(probe, "--w3-text-title"),
-      badgeEdge: resolveColour(probe, "--w3-frame"),
-      font,
-      fontScale: capScale(font, Number.parseFloat(style.getPropertyValue("--w3-cap"))),
-      labelScale: scaleOf(style, "--w3-map-label-scale"),
-    };
-  } finally {
-    probe.remove();
-  }
+  // Canvas and OpenLayers accept the CSS hex and rgb() values directly, avoiding a layout per colour.
+  const colour = (name: string) => style.getPropertyValue(name).trim() || style.color;
+  return {
+    outline: colour("--w3-pin-outline"),
+    accent: colour("--w3-accent"),
+    quest: colour("--w3-quest"),
+    label: colour("--w3-pin-label"),
+    shadow: colour("--w3-pin-shadow"),
+    // The cluster badge has no original (docs/ui.md section 12).
+    badgeFill: colour("--w3-row"),
+    badgeText: colour("--w3-text-title"),
+    badgeEdge: colour("--w3-frame"),
+    font,
+    fontScale: capScale(font, Number.parseFloat(style.getPropertyValue("--w3-cap"))),
+    labelScale: scaleOf(style, "--w3-map-label-scale"),
+  };
 }
 
 export function refreshWhenMapTokensReady(refresh: () => void): () => void {

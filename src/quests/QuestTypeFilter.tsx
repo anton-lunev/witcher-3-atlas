@@ -10,6 +10,7 @@ import { FilterSection, groupShown } from "../ui/FilterSection.tsx";
 import { GameSymbol } from "../ui/gameUi.tsx";
 import { TypeMark } from "../ui/TypeMark.tsx";
 import type { UiSymbolName } from "../ui/ui-element-names.ts";
+import { TYPE_MARK_KEYS } from "./type-mark.ts";
 
 export const QUEST_TYPE_KEYS = {
   main: "quests.journalType.main",
@@ -23,14 +24,6 @@ const LEGEND_TYPE_KEYS = {
   secondary: "quests.legendType.secondary",
   contract: "quests.legendType.contract",
   "treasure-hunt": "quests.legendType.treasureHunt",
-} as const satisfies Record<QuestType, string>;
-
-// The letter a start pin carries for its type (docs/ui.md §12, Quest type mark).
-export const TYPE_MARK_KEYS = {
-  main: "quests.mark.main",
-  secondary: "quests.mark.secondary",
-  contract: "quests.mark.contract",
-  "treasure-hunt": "quests.mark.treasureHunt",
 } as const satisfies Record<QuestType, string>;
 
 export const QUEST_BARS = {

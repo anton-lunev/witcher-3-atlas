@@ -53,6 +53,7 @@ import type {
 } from "../data/schema.ts";
 import { formatList, formatNumber, formatPercent } from "../i18n/numbers.ts";
 import { progressAtom } from "../state/progress-storage.ts";
+import { sceneAtom } from "../state/preferences.ts";
 import { CompletionMeter } from "./CompletionMeter.tsx";
 import { SearchBox } from "./SearchBox.tsx";
 import { HINT_LABEL, PANEL_GLASS } from "./classes.ts";
@@ -78,6 +79,7 @@ type Side = "right" | "left" | "bottom" | "top";
 interface Shown {
   readonly hub: WorldHub;
   readonly name: string;
+  readonly search: WorldPlace["search"];
 }
 // A row of the card: undefined while its file loads, null when the region has none.
 type Row = Tally | "unknown" | null | undefined;
@@ -377,9 +379,10 @@ export function WorldView(props: {
   );
   const { file, regions, strings } = props;
   const completion = useCompletion();
-  const places = worldPlaces(file.hubs, regions, strings);
-  const shown = places.flatMap(({ hub, name }): Array<Shown> =>
-    hub === undefined ? [] : [{ hub, name }],
+  const preferScene = useAtomValue(sceneAtom);
+  const places = worldPlaces(file.hubs, regions, strings, hydrated && preferScene);
+  const shown = places.flatMap(({ hub, name, search }): Array<Shown> =>
+    hub === undefined ? [] : [{ hub, name, search }],
   );
   const others = places.filter(({ hub }) => hub === undefined);
   const hits = hitBoxes(shown);
@@ -841,7 +844,7 @@ function RegionList(props: {
                   to="/$region"
                   {...intent(item.region)}
                   params={{ region: item.region }}
-                  search={item.hub?.camera ?? {}}
+                  search={item.search}
                 />
               }
               // Region names, upper case as the hub labels beside them (docs/ui.md §3.3).
@@ -947,7 +950,7 @@ function HubLink(props: {
     to: "/$region" as const,
     ...intent(hub.region),
     params: { region: hub.region },
-    search: hub.camera ?? {},
+    search: shown.search,
   };
   const className = "w3-world-hub group absolute block";
   // The focus ring goes round the icon and its label together (world-view.css).

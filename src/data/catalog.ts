@@ -1,24 +1,23 @@
-import { Schema } from "effect";
 import i18next, { type TFunction } from "i18next";
 import { itemName, pinTypeLookup, plainGameText, textOf } from "./names.ts";
-import {
+import type {
+  Container,
+  ContainerKind,
+  ContainersFile,
+  Expansion,
+  Feature,
   FeatureId,
-  type Container,
-  type ContainerKind,
-  type ContainersFile,
-  type Expansion,
-  type Feature,
-  type FloorId,
-  type HerbKind,
-  type HerbsFile,
-  type ItemId,
-  type Merchant,
-  type MerchantLocation,
-  type MerchantsFile,
-  type RegionId,
-  type StringId,
-  type StringsFile,
-  type WorldPosition,
+  FloorId,
+  HerbKind,
+  HerbsFile,
+  ItemId,
+  Merchant,
+  MerchantLocation,
+  MerchantsFile,
+  RegionId,
+  StringId,
+  StringsFile,
+  WorldPosition,
 } from "./schema.ts";
 
 export const containerFilters = ["chest", "barrel", "sack", "crate", "corpse", "other"] as const;
@@ -63,7 +62,8 @@ export const containerSymbol = (kind: ContainerKind): string => {
   return CONTAINER_PIN;
 };
 
-export const featureId = Schema.decodeSync(FeatureId);
+// FeatureId is a plain branded string; avoid running Effect Schema decoding in pin-building loops.
+export const featureId = (id: string): FeatureId => id as FeatureId;
 const herbIdPrefix = (region: RegionId) => `${region}/W3Herb/`;
 export const isHerbId = (region: RegionId, id: string | undefined): boolean =>
   id?.startsWith(herbIdPrefix(region)) === true;
@@ -113,6 +113,13 @@ export function merchantPosition(location: MerchantLocation): WorldPosition | un
   }
 }
 
+const EMPTY_SOURCE: Feature["source"] = {
+  bundle: "",
+  depotPath: "",
+  recordIndex: 0,
+  contentHash: "",
+};
+
 // The map layer shares geometry and selection between extracted features and catalogue pins.
 export function catalogFeature(
   id: FeatureId,
@@ -122,6 +129,17 @@ export function catalogFeature(
   floorId?: FloorId,
   expansion: Expansion = "base",
 ): Feature {
+  if (floorId === undefined) {
+    return {
+      id,
+      kind: "catalog",
+      pinType,
+      position,
+      sourceTag: label,
+      expansion,
+      source: EMPTY_SOURCE,
+    };
+  }
   return {
     id,
     kind: "catalog",
@@ -129,8 +147,8 @@ export function catalogFeature(
     position,
     sourceTag: label,
     expansion,
-    source: { bundle: "", depotPath: "", recordIndex: 0, contentHash: "" },
-    ...(floorId === undefined ? {} : { floorId }),
+    source: EMPTY_SOURCE,
+    floorId,
   };
 }
 
@@ -172,10 +190,14 @@ export function containerDetails(
   const existing = containersByFile.get(file);
   if (existing !== undefined) return existing;
   const result = new Map<FeatureId, ContainerDetails>();
+  const prefix = containerIdPrefix(file.region);
+  const cut = file.region.length + 1;
   for (const container of file.containers) {
     const details = { file, container };
-    result.set(containerId(file.region, container.id), details);
-    for (const pin of container.pins ?? []) result.set(pin, details);
+    result.set(featureId(prefix + container.id.slice(cut)), details);
+    if (container.pins !== undefined) {
+      for (const pin of container.pins) result.set(pin, details);
+    }
   }
   containersByFile.set(file, result);
   return result;
@@ -204,20 +226,22 @@ export function herbRows(file: HerbsFile | undefined): HerbRows {
   const byKind = new Map<ItemId, Array<HerbPoint>>();
   const byId = new Map<FeatureId, HerbPoint>();
   const byFloor = new Map<FloorId, Array<HerbPoint>>();
-  const inside = new Map(file.inside);
+  const inside = file.inside.length > 0 ? new Map(file.inside) : undefined;
+  const { x, y, z } = file.points;
+  const prefix = herbIdPrefix(file.region);
   let row = 0;
   for (const kind of file.kinds) {
     const points: Array<HerbPoint> = [];
+    const kindPrefix = `${prefix}${kind.item}/`;
     const end = row + kind.count;
     for (; row < end; row += 1) {
-      const { x, y, z } = file.points;
       const east = x[row];
       const north = y[row];
       const height = z[row];
       if (east === undefined || north === undefined || height === undefined) continue;
-      const floorIndex = inside.get(row);
+      const floorIndex = inside?.get(row);
       const floorId = floorIndex === undefined ? undefined : file.floors[floorIndex]?.floor;
-      const id = herbId(file, kind.item, east, north, height);
+      const id = featureId(`${kindPrefix}${east}/${north}/${height}`);
       const point = { kind, position: { x: east, y: north, z: height }, id, floorId };
       points.push(point);
       byId.set(id, point);
@@ -250,10 +274,22 @@ export function herbFeatures(
 ): ReadonlyArray<Feature> {
   const cached = pinsByPick.get(picks);
   if (cached?.rows === rows && cached.strings === strings) return cached.pins;
-  const points = picks.flatMap((kind) => rows.byKind.get(kind) ?? []);
-  const pins = points.map((point) =>
-    catalogFeature(point.id, "Herb", herbName(point.kind, strings), point.position, point.floorId),
-  );
+  const pins: Array<Feature> = [];
+  for (const kind of picks) {
+    const points = rows.byKind.get(kind);
+    if (points === undefined) continue;
+    for (const point of points) {
+      pins.push(
+        catalogFeature(
+          point.id,
+          "Herb",
+          herbName(point.kind, strings),
+          point.position,
+          point.floorId,
+        ),
+      );
+    }
+  }
   pinsByPick.set(picks, { rows, strings, pins });
   return pins;
 }

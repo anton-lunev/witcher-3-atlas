@@ -28,6 +28,11 @@ export type ShortcutId = (typeof shortcuts)[number]["id"];
 export const otherKeys = [
   { id: "pan", caps: () => ["←", "↑", "↓", "→"], label: (t) => t("shortcuts.pan") },
   {
+    id: "orbit",
+    caps: (t) => [t("shortcuts.keys.shift"), "←", "↑", "↓", "→"],
+    label: (t) => t("shortcuts.orbit"),
+  },
+  {
     id: "goInside",
     caps: (t) => [t("shortcuts.keys.enter")],
     label: (t) => t("shortcuts.goInside"),

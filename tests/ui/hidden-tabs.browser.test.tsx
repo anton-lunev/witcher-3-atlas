@@ -28,7 +28,12 @@ test("hidden desktop tabs keep their controls out of focus and the accessibility
   await openRegion("/fixture-land");
   const filtersTab = tab(en.filters.heading);
   await expect.element(filtersTab).toHaveAttribute("aria-selected", "true");
-  // React builds hidden tabs at idle priority. The loading panel can appear before its cards.
+  await expect.element(gwent()).not.toBeInTheDocument();
+  // A deferred panel is kept under Activity after its first visit.
+  await tab(en.gwent.checklist.heading).click();
+  await expect.element(gwent().getByRole("checkbox", { name: lute })).toBeInTheDocument();
+  await filtersTab.click();
+  await expect.element(filtersTab).toHaveAttribute("aria-selected", "true");
   const check = page.getByLabelText(lute, { exact: true });
   await expect.element(check).toBeInTheDocument();
   const hidden = check.element().closest(`section[aria-label="${en.gwent.checklist.heading}"]`)!;
@@ -54,6 +59,7 @@ test("a tab opens as it was left: the journal's groups, the Gwent decks and its 
   await openRegion("/fixture-land");
   await tab(en.quests.heading).click();
   const group = journal().getByRole("button", { expanded: true }).first();
+  await expect.element(group).toBeInTheDocument();
   const groupName = group.element().textContent ?? "";
   await group.click();
   await tab(en.gwent.checklist.heading).click();

@@ -159,6 +159,22 @@ export function zoomLevels(minResolution: number, limit: number): Array<number> 
   return [Math.max(limit, minResolution), ...(levels.length === 0 ? [minResolution] : levels)];
 }
 
+// The 3D view comes close enough for one house, and backs off until the whole region is in it.
+const SCENE_FINEST = 0.03;
+const SCENE_MARGIN = 1.25;
+
+export function sceneZoomLevels(
+  manifest: RegionManifest,
+  size: ReadonlyArray<number>,
+): Array<number> {
+  const [west, south, east, north] = viewExtent(manifest);
+  const [width = 1, height = 1] = size;
+  let finest = viewLimits(manifest).minResolution;
+  while (finest > SCENE_FINEST) finest /= 2;
+  const whole = Math.max((east - west) / Math.max(1, width), (north - south) / Math.max(1, height));
+  return zoomLevels(finest, Math.max(zoomOutLimit(manifest, size), whole * SCENE_MARGIN));
+}
+
 // A level within a rounding error of the limit is the limit.
 const ZOOM_ROUNDING = 1 + 1e-9;
 

@@ -2,13 +2,16 @@
 // Deferred loading of herbs.json and gwent.json: immediate when state needs them, otherwise idle
 // after the map's first paint, with no Herbs section jump and immediate paired-player dedup.
 import { Schema } from "effect";
+import { AtomRegistry } from "effect/reactivity";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { AtlasEntry } from "../../src/data/schema.ts";
 import en from "../../src/i18n/locales/en/ui.json" with { type: "json" };
+import { prepareRegion } from "../../src/ui/prepare.ts";
 import { CATALOG_FILES, PLACES, prepare } from "../agent/fixture.ts";
 import { featureJson } from "../builders.ts";
 import { fill, requestedUrls, serve, urlOf } from "../browser.ts";
+import { BESTIARY, DROWNERS, MONSTERS } from "../monsters/data.ts";
 import { card, categoryFilter, openApp, restoreUrl, showing } from "../open-app.ts";
 
 const atlas = Schema.decodeUnknownSync(AtlasEntry)(CATALOG_FILES["/atlas.json"]);
@@ -69,7 +72,7 @@ function holdIdleCallbacks() {
   };
 }
 
-describe("deferred herbs.json and gwent.json loading", () => {
+describe("deferred map data", () => {
   beforeEach(async () => {
     await prepare();
     vi.restoreAllMocks();
@@ -79,6 +82,46 @@ describe("deferred herbs.json and gwent.json loading", () => {
     vi.restoreAllMocks();
     restoreUrl();
   });
+
+  test("a resting phone sheet only requests encounters when Filters is opened", async () => {
+    await page.viewport(390, 844);
+    const spy = serve(DEFERRED_FILES);
+    const registry = AtomRegistry.make();
+    prepareRegion(registry, atlas.regions[0]!.id, "region");
+    await openApp("/fixture-land", registry);
+    const filters = page.getByRole("tab", { name: en.filters.heading });
+    await expect.element(filters).toBeVisible();
+    await expect.poll(() => requestedUrls(spy)).toContain(FEATURES_URL);
+    const encounters = `/data/regions/fixture-land/${MONSTERS}`;
+    expect(requestedUrls(spy)).not.toContain(encounters);
+    expect(requestedUrls(spy)).not.toContain(`/${BESTIARY}`);
+    await filters.click();
+    await expect
+      .element(page.getByRole("button", { name: en.monster.layer, exact: true }))
+      .toBeVisible();
+    await expect.poll(() => requestedUrls(spy)).toContain(encounters);
+    await expect.poll(() => requestedUrls(spy)).toContain(`/${BESTIARY}`);
+  });
+
+  test.each(["layer", "link"])(
+    "the monster %s loads encounters with Filters closed",
+    async (via) => {
+      await page.viewport(390, 844);
+      if (via === "layer")
+        localStorage.setItem(
+          "atlas.filters",
+          JSON.stringify({ hiddenCategories: [], hiddenExpansions: [], monsters: true }),
+        );
+      const spy = serve(DEFERRED_FILES);
+      await openApp(
+        via === "link" ? `/fixture-land?sel=${encodeURIComponent(DROWNERS)}` : "/fixture-land",
+      );
+      await expect
+        .poll(() => requestedUrls(spy))
+        .toContain(`/data/regions/fixture-land/${MONSTERS}`);
+      await expect.poll(() => requestedUrls(spy)).toContain(`/${BESTIARY}`);
+    },
+  );
 
   test("neither herbs.json nor gwent.json loads eagerly; Herbs shows without jump, paired player is deduped immediately, and both load at idle", async () => {
     const idle = holdIdleCallbacks();

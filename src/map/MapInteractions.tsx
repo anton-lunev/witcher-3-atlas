@@ -1,8 +1,8 @@
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { canPrefetch } from "../data/prefetch.ts";
 import type { FeatureId } from "../data/schema.ts";
-import { QuestStartTip } from "../quests/QuestStartCard.tsx";
 import { fitOpen, levelAtMost } from "../interiors/go-inside.ts";
-import { ClusterCard } from "./ClusterCard.tsx";
+import { finestResolution } from "./atlas-ol-map.ts";
 import { useMap } from "./MapContext.ts";
 import { PinTooltip } from "./PinTooltip.tsx";
 import { ENLARGEMENT } from "./region.ts";
@@ -18,6 +18,12 @@ import {
 
 // docs/ui.md section 8.
 export const CLUSTER_CARD_GRACE_MS = 300;
+
+const loadClusterCard = () => import("./ClusterCard.tsx");
+const ClusterCard = lazy(() => loadClusterCard().then((mod) => ({ default: mod.ClusterCard })));
+const QuestStartTip = lazy(() =>
+  import("../quests/QuestStartCard.tsx").then((mod) => ({ default: mod.QuestStartTip })),
+);
 
 interface ShownCard {
   readonly target: ClusterTarget;
@@ -72,8 +78,11 @@ export function MapInteractions(props: MapHandlers): ReactNode {
     cancelTimers();
     const show = () =>
       setCard((current) => (current?.pinned ? current : { target, pinned: false }));
-    if (card === undefined) showing.current = setTimeout(show, HOVER_DELAY_MS);
-    else show();
+    if (card === undefined) {
+      // Overlap the optional download with the pointer's hover delay.
+      if (showing.current === undefined && canPrefetch()) void loadClusterCard().catch(() => {});
+      showing.current = setTimeout(show, HOVER_DELAY_MS);
+    } else show();
   });
   const pinCluster = useEffectEvent((target: ClusterTarget | undefined) => {
     if (target === undefined) {
@@ -142,7 +151,7 @@ export function MapInteractions(props: MapHandlers): ReactNode {
     if (chosen === undefined || parted === undefined || current === undefined) return;
     const target = Math.max(
       levelAtMost(map, parted),
-      levelAtMost(map, map.getView().getMinResolution() * ENLARGEMENT),
+      levelAtMost(map, finestResolution(map) * ENLARGEMENT),
     );
     if (target >= current) return;
     const { x, y } = chosen.position;
@@ -152,7 +161,7 @@ export function MapInteractions(props: MapHandlers): ReactNode {
   const [named] = tip?.members ?? [];
   // A cluster card already names what lies under it.
   return (
-    <>
+    <Suspense fallback={null}>
       {tip === undefined || named === undefined || card !== undefined ? null : (
         <PinTooltip feature={named} x={tip.x} y={tip.y} />
       )}
@@ -175,6 +184,6 @@ export function MapInteractions(props: MapHandlers): ReactNode {
           }}
         />
       )}
-    </>
+    </Suspense>
   );
 }

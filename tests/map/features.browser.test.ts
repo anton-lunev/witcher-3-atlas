@@ -607,6 +607,23 @@ test("a name follows a panel that moves without resizing and reuses its bounds o
   }
 });
 
+test("hub counts cross grid boundaries and keep the exact circular reach", () => {
+  const sign = feature("sign", "RoadSign", -1, -1);
+  const layer = createFeatureLayer(
+    [
+      sign,
+      feature("on-edge", "NoticeBoard", 249, -1),
+      feature("diagonal", "Whetstone", 1, 1),
+      feature("outside", "NoticeBoard", 249, 1),
+      feature("ignored", "Beehive", -1, -1),
+    ],
+    DEFAULT,
+    undefined,
+  );
+  expect(placeRanks(layer).scores.get(sign.id)).toBe(2);
+  layer.dispose();
+});
+
 test("a place's rank is the same before and after the merchant list loads, and with a merchant type hidden", async () => {
   const sign = feature("sign", "RoadSign", 0, 0);
   const board = feature("board", "NoticeBoard", 0, 50);

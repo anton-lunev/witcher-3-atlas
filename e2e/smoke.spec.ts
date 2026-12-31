@@ -28,7 +28,11 @@ for (const visit of ["direct", "from home"]) {
         await page.getByRole("link", { name: "Fixture Land" }).click();
         expect((await manifest).ok()).toBe(true);
       }
-      await expect(frame.getByText("Fixture Land")).toBeVisible();
+      await expect(
+        visit === "direct"
+          ? frame.getByRole("button", { name: "Fixture Land" })
+          : frame.getByText("Fixture Land"),
+      ).toBeVisible();
       await expect(frame.getByText(en.region.loading)).toBeVisible();
       await expect(frame.locator("img")).toHaveCount(0);
     } finally {

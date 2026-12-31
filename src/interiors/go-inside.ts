@@ -5,6 +5,7 @@ import { coverBoxes, coversOver, MAP_COVER } from "../map/covers.ts";
 import { prefersReducedMotion, MOVE_DURATION_MS } from "../map/motion.ts";
 import { drawnAt } from "./overlay.ts";
 import { planExtent, type Plan } from "./plans.ts";
+import { sceneOf } from "../map/atlas-ol-map.ts";
 
 // Top, right, bottom, left in CSS px, as OpenLayers orders padding.
 type Padding = readonly [number, number, number, number];
@@ -35,8 +36,8 @@ function mapCovers(map: OlMap): { readonly box: DOMRect; readonly covers: Readon
 
 // How far the panels reach into the map from each side; the camera's padding and the plan panel use
 // it, as a corner inset such as the overview would otherwise count as covering its whole side.
-export function coveredRoom(map: OlMap): ReadonlyArray<number> {
-  const room = [0, 0, 0, 0];
+export function measuredPanels(map: OlMap) {
+  const insets = [0, 0, 0, 0];
   const { box, covers } = mapCovers(map);
   for (const { side, rect } of covers) {
     const reach = [
@@ -45,9 +46,9 @@ export function coveredRoom(map: OlMap): ReadonlyArray<number> {
       box.bottom - rect.top,
       rect.right - box.left,
     ][side];
-    room[side] = Math.max(room[side] ?? 0, reach ?? 0);
+    insets[side] = Math.max(insets[side] ?? 0, reach ?? 0);
   }
-  return room;
+  return { insets, box, covers };
 }
 
 // The boxes of the panels over the map, as left, top, right and bottom in the map's pixels.
@@ -57,7 +58,7 @@ export function coveredBoxes(map: OlMap): ReadonlyArray<readonly [number, number
 }
 
 export function coveredPadding(map: OlMap, width: number, height: number): Padding {
-  const [top = 0, right = 0, bottom = 0, left = 0] = coveredRoom(map).map((room) =>
+  const [top = 0, right = 0, bottom = 0, left = 0] = measuredPanels(map).insets.map((room) =>
     Math.max(EDGE_PADDING, room === 0 ? 0 : room + PANEL_GUTTER),
   );
   const across = width - left - right >= LEAST_OPEN;
@@ -192,6 +193,8 @@ export function showOpen(
 // Fits the plan into the part of the map no panel covers, but never zooms out past the zoom that
 // draws it, so a big cave such as the Novigrad sewers lands drawn with its middle in view.
 export function flyInside(map: OlMap, plan: Plan): void {
+  const fit = sceneOf(map)?.fitInterior;
+  if (fit && plan.levels.length) return fit(plan.id);
   const extent = planExtent(plan);
   if (extent === undefined) return;
   const view = map.getView();
@@ -216,7 +219,7 @@ function openRoom(map: OlMap): {
   readonly down: boolean;
 } {
   const [width = 0, height = 0] = map.getSize() ?? [];
-  const [top = 0, right = 0, bottom = 0, left = 0] = coveredRoom(map).map((reach) =>
+  const [top = 0, right = 0, bottom = 0, left = 0] = measuredPanels(map).insets.map((reach) =>
     reach === 0 ? PANEL_GUTTER : reach + PANEL_GUTTER,
   );
   return {

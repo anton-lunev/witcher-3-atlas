@@ -12,6 +12,7 @@ import { entryShardUrl, framesUrl, siteUrl } from "../../src/seo/shards.ts";
 import { parseEntityPath } from "../../src/seo/site.ts";
 import { entityHtml, FramesFile, SiteFile } from "../../src/seo/worker.ts";
 import { readJson } from "../read-json.ts";
+import { readHeaders } from "../headers.ts";
 
 export interface PreviewServer {
   readonly origin: string;
@@ -77,30 +78,6 @@ const TYPES: Readonly<Record<string, string>> = {
 };
 const COMPRESSED = new Set([".html", ".js", ".css", ".json", ".svg", ".xml", ".txt", ".map"]);
 
-// The `_headers` rules of the build: a path pattern with `*` and the headers it adds.
-function readHeaders(dist: string): ReadonlyArray<{
-  readonly pattern: RegExp;
-  readonly headers: ReadonlyArray<readonly [string, string]>;
-}> {
-  const file = join(dist, "_headers");
-  if (!existsSync(file)) return [];
-  const rules: Array<{ pattern: RegExp; headers: Array<readonly [string, string]> }> = [];
-  for (const line of readFileSync(file, "utf8").split(/\r?\n/)) {
-    if (line.trim() === "" || line.trim().startsWith("#")) continue;
-    if (/^\s/.test(line)) {
-      const [name, ...value] = line.trim().split(":");
-      if (name !== undefined) rules.at(-1)?.headers.push([name.trim(), value.join(":").trim()]);
-    } else {
-      const source = line
-        .trim()
-        .replaceAll(/[.+?^${}()|[\]\\]/g, "\\$&")
-        .replaceAll("*", ".*");
-      rules.push({ pattern: new RegExp(`^${source}$`), headers: [] });
-    }
-  }
-  return rules;
-}
-
 // Pre-render the selected Worker pages so the browser opens the correct region behind the dialog.
 function workerPage(dist: string, path: string): string | undefined {
   const read = (file: string): unknown => readJson(join(dist, file));
@@ -120,7 +97,7 @@ export async function startStatic(
   port: number,
   paths: ReadonlyArray<string | undefined> = [],
 ): Promise<PreviewServer> {
-  const rules = readHeaders(dist);
+  const headersFor = readHeaders(dist);
   const packed = new Map<string, { readonly body: Buffer; readonly etag: string }>();
   const resolveFile = (pathname: string): { file: string; status: number } | undefined => {
     const clean = normalize(decodeURIComponent(pathname)).replaceAll("\\", "/");
@@ -172,10 +149,8 @@ export async function startStatic(
       ETag: entry.etag,
       "Cache-Control": "public, max-age=0, must-revalidate",
     };
-    for (const rule of rules) {
-      if (rule.pattern.test(url.pathname))
-        for (const [name, value] of rule.headers) headers[name] = value;
-    }
+    if (found.status === 200)
+      for (const [name, value] of headersFor(url.pathname)) headers[name] = value;
     if (COMPRESSED.has(ext)) headers["Content-Encoding"] = "br";
     if (request.headers["if-none-match"] === entry.etag && found.status === 200) {
       response.writeHead(304, headers).end();

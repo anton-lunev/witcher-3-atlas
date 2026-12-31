@@ -447,6 +447,7 @@ test("an owned mark is exported, and an import keeps the atlas's cards and skips
   await act({ ref: en.layout.choose, action: "setValue", args: ["filters"] });
   await act({ ref: en.progress.settings, action: "press" });
   const settings = page.getByRole("dialog", { name: en.progress.title });
+  await expect.element(settings).toBeVisible();
   const createUrl = vi.spyOn(URL, "createObjectURL");
   vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
   await act({ ref: en.progress.export, action: "press" });

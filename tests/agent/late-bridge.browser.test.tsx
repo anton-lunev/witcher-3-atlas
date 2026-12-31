@@ -13,6 +13,7 @@ afterEach(async () => {
 
 test("a bridge loaded after the first render finds the components already on the page", async () => {
   await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&sel=${DOOR}`);
+  await expect.element(page.getByRole("button", { name: en.feature.goInside })).toBeVisible();
   // As src/main.tsx does: the module is evaluated only once the page is rendered.
   const { agent } = await import("../../src/agent.ts");
   const labels = agent.snapshot().map((entry) => entry.label);

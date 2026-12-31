@@ -1,20 +1,9 @@
-import {
-  ContainersFile,
-  FeaturesFile,
-  ItemCatalogFile,
-  LootFile,
-  SearchFile,
-  QuestIndex,
-  MonstersFile,
-} from "./schema.ts";
+import { ItemCatalogFile, LootFile, MonstersFile, SearchFile } from "./schema.ts";
 
 export const largeFiles = {
-  ContainersFile,
-  FeaturesFile,
   ItemCatalogFile,
   LootFile,
   SearchFile,
-  QuestIndex,
   MonstersFile,
 };
 export interface Decode {

@@ -483,6 +483,17 @@ describe("prerendered pages", () => {
     }
     const guide = hubs.find((hub) => hub.page.path === "/fixture-land");
     expect(guide?.seed.region).toBe("fixture-land");
+    for (const hub of hubs.filter((each) => each.seed.region !== undefined)) {
+      const { root } = await renderHub(hub, DEFAULT_SITE);
+      const name = hub.seed.regionName ?? "";
+      expect(name).not.toBe("");
+      const picker = root.match(/<button\b[^>]*aria-haspopup="menu"[^>]*>(.*?)<\/button>/u);
+      expect(picker?.[1]?.replaceAll(/<[^>]+>/gu, ""), hub.page.path).toBe(name);
+      expect(root).not.toContain("<canvas");
+      const fallback = root.match(/<noscript>(.*?)<\/noscript>/su)?.[1];
+      expect(fallback, hub.page.path).toContain("<h1");
+      if (hub === guide) expect(fallback).toContain('href="/bestiary/fixture-wolf"');
+    }
     expect(guide?.page.body?.sections.flatMap((section) => section.links)).toContainEqual({
       href: "/bestiary/fixture-wolf",
       text: "Fixture Wolf",

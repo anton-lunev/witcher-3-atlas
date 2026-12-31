@@ -8,7 +8,8 @@ import { App } from "../src/App.tsx";
 import en from "../src/i18n/locales/en/ui.json" with { type: "json" };
 import "../src/index.css";
 import { createAppRouter, regionRoute } from "../src/router.tsx";
-import { loadBestiary, loadEntry, loadItemDialog } from "../src/ui/prepare.ts";
+import { loadBestiary } from "../src/ui/panel-loaders.ts";
+import { loadEntry, loadItemDialog } from "../src/ui/prepare.ts";
 import { afterClicks, fill } from "./browser.ts";
 
 // Each test file starts with no modules loaded. On a busy machine the app's lazy chunks take

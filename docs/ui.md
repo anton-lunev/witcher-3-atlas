@@ -687,7 +687,7 @@ Rows of the legend (section 6.5), one per quest type, with the type's accent bar
 
 | State | Plan | Look |
 |---|---|---|
-| Region loading (`region.loading`) | Plan 03 | The region frame with its name, then a centred status after 300 ms. No cover image or spinner |
+| Region loading (`region.loading`) | Plan 03 | On a direct visit the prerendered map header (`RegionShell`: the world map link and the region picker, where the loaded map keeps them); in the app the region frame with its name. Then a centred status after 300 ms. No cover image or spinner |
 | Region not found (`region.notFound`) | Plan 03 | The message dialog's body without backdrop, title and message; the home link (`nav.home`) as the atlas's button |
 | Region failed to load (`region.loadFailed`) | Plan 03 | The same without the link |
 | No route (`notFound.message`) | Plan 01 | The same, with the home link |
@@ -1169,6 +1169,22 @@ Under the entry (2026-12-18, SEO audit F3, `docs/seo-audit-2026-12-18.md`). A be
 An item's entry (2026-12-18, SEO audit F2) also shows the item's card under its header, as the item row's hover card does: its stats, level, weight, price, description and set bonuses, with the difference to the equipped piece where one is set. Under "More about" it gives the page's summary sentence, then, per region, "Where to find it in <region>" (`seo.item.placesIn`): each place that gives it, named as search names it, with how ("Sold by", "In", "Picked from", "May be in") and the nearest signpost, linked to the map at that pin with the item's places drawn. A region lists 24 places at most, by name; past that a line gives the total and points to the map.
 
 `tests/monsters/monster-entry.browser.test.tsx` exercises keyboard, touch, links and missing sections. The bridge test follows the preview, journal, picture, item and quest actions. `tests/monsters/slugs.test.ts` checks stable unique links.
+
+### 6.31 3D view
+
+A region whose entry in `atlas.json` names a 3D pack has a "3D view" toggle (`scene.show`), a framed corner button reading "3D" at the foot of a column left of the corner column. A region without a pack shows nothing. While 3D is on, five buttons stand over the toggle: Face north (disabled when north is up, its arrow points north), Turn left and Turn right by 45°, Tilt towards the horizon and Tilt towards the map by 15°. They serve players who do not drag, and the agent bridge.
+
+The map stays the same map. Search, filters, cards, quests, the overview and the zoom buttons work as in 2D, and pins, groups, names and quest marks keep their looks. A pin stands 16 px over its spot so a wall does not hide the house it marks. Drag pans, the right button or Shift or Ctrl with a drag orbits, the wheel zooms, two fingers pinch, turn and tilt. With the map focused the arrows pan and Shift with an arrow turns by 15° or tilts by 10°. Under reduced motion turns and tilts are immediate.
+
+3D zooms closer than the artwork, to 0.03 m per px or finer, and further out, until the region fits with a quarter to spare. Leaving 3D returns to the nearest zoom the artwork has. Turning 3D on is a history entry. Orbiting keeps the current entry.
+
+Go inside opens caves and buildings in place. The landscape remains visible around the selected storey and the cut exposes the passages beneath it. The floor picker and level keys frame the newly selected level. Return to surface clears the cutaway and keeps the heading and tilt. The atlas also offers storeys without floor artwork in 3D when their game footprint and structural geometry are known.
+
+The toggle saves the choice for the next visit and for other regions with a 3D pack. A shared view takes precedence without changing the preference. Visiting a region without a pack or opening a flat floor plan keeps the preference too.
+
+While the pack loads, the map shows "Loading the 3D view…" with the 2D artwork hidden. The first frame uses the requested tilt and heading. If the browser has no WebGL 2 or the pack does not load, a dismissible glass notice explains the fallback to 2D. If a part of the region fails later, the rest stays with its own notice. The words are in a `role="status"` region that is always in the page.
+
+`tests/scene/scene-mode.browser.test.tsx` checks these behaviours and the bridge's names. The pack and the renderer are described in `docs/3d-integration.md`.
 
 ## 7. Map symbols
 

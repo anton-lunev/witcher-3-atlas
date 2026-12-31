@@ -13,19 +13,20 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import type OlMap from "ol/Map";
-import { containsXY, intersects } from "ol/extent";
+import { boundingExtent, containsXY, getIntersectionArea, intersects } from "ol/extent";
 import { unByKey } from "ol/Observable";
 import type { FloorId, InteriorId, InteriorIndex } from "../data/schema.ts";
 import { formatNumber } from "../i18n/numbers.ts";
+import { finestResolution, sceneOf } from "../map/atlas-ol-map.ts";
 import { pinRevision } from "../map/features.ts";
 import { useMap } from "../map/MapContext.ts";
 import { pinsInExtent } from "../map/selection.ts";
 import { updateShownLevels, watchShownLevels } from "../map/shown-levels.ts";
 import { passWheelToMap } from "../map/wheel-zoom.ts";
 import { interiorsOnMapAtom } from "../state/preferences.ts";
-import { useRegionSearch } from "../state/url.ts";
+import { useRegionSearch, useSceneOn } from "../state/url.ts";
 import { PANEL_GLASS } from "../ui/classes.ts";
-import { coveredRoom, flyInside, openMiddle } from "./go-inside.ts";
+import { flyInside, measuredPanels, openMiddle } from "./go-inside.ts";
 import { focusedPlanAtom, shownLevelsAtom } from "./indoor-state.ts";
 import { levelWords } from "./level-words.ts";
 import { createIndoorOverlay, drawnAt, hiddenUnderTown } from "./overlay.ts";
@@ -35,6 +36,7 @@ import {
   type IndoorAt,
   levelFloors,
   nearestLevel,
+  pictureCorners,
   planAt,
   planExtent,
   plansOf,
@@ -126,7 +128,7 @@ export function IndoorMaps(props: {
   const setFocused = useAtomSet(focusedPlanAtom);
   const { search, historyState, setSearch } = useRegionSearch();
   const { index, baseUrl } = props;
-  const minResolution = map.getView().getMinResolution();
+  const minResolution = finestResolution(map);
   const create = () => ({
     index,
     minResolution,
@@ -232,16 +234,19 @@ export function IndoorMaps(props: {
 
   const name = focus === undefined ? undefined : props.placeName(focus);
   const choices = focus === undefined ? [] : levelChoices(index, focus);
+  const sceneLevel = useSceneOn() ? focus?.levels[level] : undefined;
   const beside = useRef<HTMLDivElement>(null);
   // Beside the plan in focus, on the side that covers the fewest pins, inside the part of the map
   // no panel covers. A layout effect, so the panel never paints a frame at the map's corner.
   useLayoutEffect(() => {
     const extent = focus === undefined ? undefined : planExtent(focus);
     if (extent === undefined) return;
+    const corners = sceneLevel?.flatMap(pictureCorners).map(({ x, y }) => [x, y]);
     // The side is chosen while the map rests, so the panel does not hop while it moves: when the
     // view lands, the panels over the map change, or the pins load or change.
     let side = 0;
-    let room: ReadonlyArray<number> | undefined;
+    let insets: ReadonlyArray<number> | undefined;
+    let obstacles: number[][] = [];
     let wide = 0;
     let tall = 0;
     let lastSpot = "";
@@ -251,10 +256,22 @@ export function IndoorMaps(props: {
       if (panel === null || size === undefined) return;
       const [width = 0, height = 0] = size;
       // Avoid layout reads on every frame during a pan or zoom; refresh covered room and panel size at rest.
-      const currentRoom = choose || room === undefined ? (room = coveredRoom(map)) : room;
-      const [top = 0, right = 0, bottom = 0, left = 0] = currentRoom;
-      const [minX = 0, maxY = 0] = map.getPixelFromCoordinate([extent[0], extent[1]]) ?? [];
-      const [maxX = 0, minY = 0] = map.getPixelFromCoordinate([extent[2], extent[3]]) ?? [];
+      if (choose || insets === undefined) {
+        const panels = measuredPanels(map);
+        insets = panels.insets;
+        if (sceneLevel)
+          obstacles = panels.covers.map(({ rect }) => [
+            rect.left - panels.box.left - PLAN_PANEL_GAP,
+            rect.top - panels.box.top - PLAN_PANEL_GAP,
+            rect.right - panels.box.left + PLAN_PANEL_GAP,
+            rect.bottom - panels.box.top + PLAN_PANEL_GAP,
+          ]);
+      }
+      const [top = 0, right = 0, bottom = 0, left = 0] = insets;
+      const scene = sceneOf(map);
+      const bounds =
+        scene && corners ? boundingExtent(corners.map(scene.pixelOf)) : flatBounds(map, extent);
+      const [minX = 0, minY = 0, maxX = 0, maxY = 0] = bounds;
       if (choose || (wide === 0 && tall === 0)) {
         wide = panel.offsetWidth;
         tall = panel.offsetHeight;
@@ -268,20 +285,28 @@ export function IndoorMaps(props: {
         [minX - PLAN_PANEL_GAP - wide, middleY],
         [middleX, maxY + PLAN_PANEL_GAP],
         [middleX, minY - PLAN_PANEL_GAP - tall],
-      ].map(([x = 0, y = 0]) => [
-        clamp(x, left + PLAN_PANEL_GAP, width - right - wide - PLAN_PANEL_GAP),
-        clamp(y, top + PLAN_PANEL_GAP, height - bottom - tall - PLAN_PANEL_GAP),
-      ]);
+      ].map(([x = 0, y = 0]) => {
+        const py = clamp(y, top + PLAN_PANEL_GAP, height - bottom - tall - PLAN_PANEL_GAP);
+        const px = clamp(x, left + PLAN_PANEL_GAP, width - right - wide - PLAN_PANEL_GAP);
+        // A tilted floor can fill the open centre but leave room below the search panel.
+        if (scene && px !== x) {
+          const edge = clamp(x, PLAN_PANEL_GAP, width - wide - PLAN_PANEL_GAP);
+          const spot = [edge, py, edge + wide, py + tall];
+          if (!obstacles.some((box) => getIntersectionArea(box, spot) > 0)) return spot;
+        }
+        return [px, py, px + wide, py + tall];
+      });
+      const overlap = (spot: number[]) => getIntersectionArea(bounds, spot);
       if (choose) {
-        const cost = ([x = 0, y = 0]: ReadonlyArray<number>) => {
-          const overPlan = x < maxX && x + wide > minX && y < maxY && y + tall > minY;
-          const [west = 0, south = 0] = map.getCoordinateFromPixel([x, y + tall]) ?? [];
-          const [east = 0, north = 0] = map.getCoordinateFromPixel([x + wide, y]) ?? [];
-          // A spot clamped onto the plan is the last resort: the first side then wins.
-          return overPlan ? Infinity : pinsInExtent(map, [west, south, east, north]).length;
-        };
-        const costs = spots.map(cost);
+        const costs = spots.map((spot) =>
+          overlap(spot) > 0 ? Infinity : pinsInExtent(map, panelExtent(map, spot)).length,
+        );
         side = costs.indexOf(Math.min(...costs));
+      }
+      // A 3D orbit may never fire moveend. Keep the chosen side unless it covers the floor.
+      if (scene && !map.getView().getInteracting() && overlap(spots[side] ?? []) > 0) {
+        const areas = spots.map(overlap);
+        side = areas.indexOf(Math.min(...areas));
       }
       const [x = 0, y = 0] = spots[side] ?? [];
       const next = `${x}|${y}`;
@@ -297,7 +322,10 @@ export function IndoorMaps(props: {
         const view = map.getView();
         const resting = !view.getInteracting() && !view.getAnimating();
         const pinsNow = resting ? pinRevision(map.getAllLayers()) : pinsSeen;
-        place(resting && pinsNow !== pinsSeen);
+        const choose = resting && pinsNow !== pinsSeen;
+        // The scene can project the new camera only after its own postrender listener runs.
+        if (sceneOf(map)) queueMicrotask(() => place(choose));
+        else place(choose);
         pinsSeen = pinsNow;
       }),
       map.on("moveend", () => {
@@ -311,7 +339,7 @@ export function IndoorMaps(props: {
       unByKey(keys);
       stopPassing?.();
     };
-  }, [map, focus, name, choices.length, props.panels]);
+  }, [map, focus, sceneLevel, name, choices.length, props.panels]);
 
   // One level needs no picker; the plan's name then says which place the map shows inside.
   if (focus === undefined || (name === undefined && choices.length < 2)) return null;
@@ -338,6 +366,29 @@ export function IndoorMaps(props: {
 
 // docs/ui.md, 6.17, Level picker: the room between the plan, the panel and the map's open edges.
 const PLAN_PANEL_GAP = 12;
+
+function flatBounds(map: OlMap, extent: readonly [number, number, number, number]) {
+  const [minX = 0, maxY = 0] = map.getPixelFromCoordinate([extent[0], extent[1]]) ?? [];
+  const [maxX = 0, minY = 0] = map.getPixelFromCoordinate([extent[2], extent[3]]) ?? [];
+  return [minX, minY, maxX, maxY];
+}
+
+function panelExtent(
+  map: OlMap,
+  [left = 0, top = 0, right = 0, bottom = 0]: ReadonlyArray<number>,
+) {
+  const scene = sceneOf(map);
+  if (scene)
+    return boundingExtent([
+      scene.coordinateAt([left, top]),
+      scene.coordinateAt([right, top]),
+      scene.coordinateAt([left, bottom]),
+      scene.coordinateAt([right, bottom]),
+    ]);
+  const [west = 0, south = 0] = map.getCoordinateFromPixel([left, bottom]) ?? [];
+  const [east = 0, north = 0] = map.getCoordinateFromPixel([right, top]) ?? [];
+  return [west, south, east, north];
+}
 
 interface LevelChoice {
   readonly id: FloorId;

@@ -106,7 +106,9 @@ export function useIndoorFloor(args: {
     // the place's card, which it keeps clear of.
     goInside: (floor: FloorId, feature?: FeatureId) => {
       const plan = planFor(floor);
-      void writeSearch(feature === undefined ? { floor } : { floor, sel: feature }, {
+      const inside =
+        plan && plan.levels.length ? { floor } : { floor, tilt: undefined, turn: undefined };
+      void writeSearch(feature === undefined ? inside : { ...inside, sel: feature }, {
         replace: feature === undefined || feature === search.sel,
         state: {
           focusedObjective: undefined,

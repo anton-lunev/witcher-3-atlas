@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button.tsx";
 import { onIntent } from "../data/prefetch.ts";
 import { loadSaveUi } from "../saves/use-save-ui.ts";
+import { loadProgressSettings } from "./panel-loaders.ts";
 import { warm } from "./prepare.ts";
 
 // The quiet way into Your progress from the save invitation and the save chip (docs/ui.md 6.24).
@@ -14,7 +15,10 @@ export function ProgressButton(props: {
   const { t } = useTranslation();
   return (
     <Button
-      {...onIntent(() => warm(loadSaveUi()))}
+      {...onIntent(() => {
+        warm(loadProgressSettings());
+        warm(loadSaveUi());
+      })}
       variant="header"
       aria-label={t("progress.settings")}
       title={t("progress.settings")}

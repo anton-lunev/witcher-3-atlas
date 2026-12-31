@@ -14,6 +14,8 @@ const EMPTY = {
   x: undefined,
   y: undefined,
   res: undefined,
+  tilt: undefined,
+  turn: undefined,
   layer: undefined,
   sel: undefined,
   floor: undefined,
@@ -82,6 +84,20 @@ test("Show on map's items are a list of 1 to 100 name IDs", () => {
   expect(parseRegionSearch({ items: Array.from({ length: 101 }, (_, at) => at) }).items).toBe(
     undefined,
   );
+});
+
+test("a 3D view needs its tilt, and its turn is kept from 0 up to 360 with north left out", () => {
+  const view = (input: Record<string, unknown>) => {
+    const { tilt, turn } = parseRegionSearch(input);
+    return { tilt, turn };
+  };
+  expect(view({ tilt: 50, turn: 30 })).toEqual({ tilt: 50, turn: 30 });
+  expect(view({ tilt: 0 })).toEqual({ tilt: 0, turn: undefined });
+  expect(view({ tilt: 50, turn: 360 })).toEqual({ tilt: 50, turn: undefined });
+  expect(view({ tilt: 50, turn: -90 })).toEqual({ tilt: 50, turn: 270 });
+  expect(view({ tilt: 50, turn: "west" })).toEqual({ tilt: 50, turn: undefined });
+  for (const tilt of [undefined, -1, 89, "50"])
+    expect(view({ tilt, turn: 30 })).toEqual({ tilt: undefined, turn: undefined });
 });
 
 test("a camera needs all three numbers", () => {

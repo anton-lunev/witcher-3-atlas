@@ -2,7 +2,8 @@ import { cpSync, existsSync, mkdirSync, rmSync, truncateSync, writeFileSync } fr
 import { dirname, join, posix } from "node:path";
 import { Schema } from "effect";
 import { beforeAll, expect, test } from "vitest";
-import { AtlasEntry, InteriorIndex, RegionManifest } from "../../src/data/schema.ts";
+import { SceneManifest } from "../../src/data/scene-schema.ts";
+import { AtlasEntry, InteriorIndex, RegionId, RegionManifest } from "../../src/data/schema.ts";
 import { isListedTile, tilePath } from "../../src/map/tile-path.ts";
 import { stableJson } from "../../tools/extract/json.ts";
 import { EXPORT_MARKER, runExtract } from "../../tools/extract/run.ts";
@@ -10,7 +11,10 @@ import { UI_ELEMENTS, buildUiElements } from "../../tools/extract/ui-elements.ts
 import { FIXTURE_PARTS } from "../../tools/fixtures/build.ts";
 import { WOLF_GUID } from "../../tools/fixtures/bestiary.ts";
 import { uiElementsPart } from "../../tools/fixtures/ui-elements.ts";
+import { writeHashed } from "../../tools/hash.ts";
 import { writeRoutePages } from "../../tools/route-pages.ts";
+import { packScene } from "../../tools/scene/pack.ts";
+import { shareSceneFiles } from "../../tools/scene/stage.ts";
 import {
   HOSTING_LIMITS,
   UNDEFINED_STOCK,
@@ -27,6 +31,7 @@ import {
   tempDir,
   withStageContext,
 } from "../extraction/helpers.ts";
+import { source } from "../scene/source.ts";
 
 let built: string;
 beforeAll(async () => {
@@ -91,6 +96,50 @@ test("the fixture build is clean and within the hosting limits", () => {
   expect(HOSTING_LIMITS).toEqual({ maxFiles: 20000, maxFileBytes: 26214400 });
   expect(existsSync(join(built, "data", EXPORT_MARKER))).toBe(true);
   expect(validateDist(built)).toEqual([]);
+});
+
+test("scene validation follows shared materials, detail chunks and distant models", () => {
+  const dist = goodDist();
+  const entry = entryOf(dist);
+  const dir = join(dist, "scenes/fixture-land");
+  mkdirSync(dir, { recursive: true });
+  const packed = packScene(source(), { splitDetails: true });
+  for (const [file, bytes] of packed.files) writeFileSync(join(dir, file), bytes);
+  const scene = Schema.decodeUnknownSync(SceneManifest)(readJson(join(dir, packed.manifest)));
+  const preview = writeHashed(dir, "distant", "bin", packed.files.get(scene.libraries[0]!.file)!);
+  const publish = (value: SceneManifest) => {
+    const file = writeHashed(dir, "scene", "json", Buffer.from(JSON.stringify(value)));
+    const regions = entry.regions.map((region) =>
+      region.id === scene.region ? { ...region, scene: `scenes/fixture-land/${file}` } : region,
+    );
+    writeFileSync(
+      join(dist, "atlas.json"),
+      stableJson(Schema.encodeSync(AtlasEntry)({ ...entry, regions })),
+    );
+    return `scenes/fixture-land/${file}`;
+  };
+  const bad = publish({
+    ...scene,
+    region: RegionId.make("another-land"),
+    ground: "../../atlas.json",
+  });
+  expect(validateDist(dist)).toEqual([
+    `invalid scene asset: ../../atlas.json in ${bad}`,
+    "scene of fixture-land names another-land",
+  ]);
+  publish({ ...scene, libraries: scene.libraries.map((library) => ({ ...library, preview })) });
+  shareSceneFiles(dist);
+  expect(validateDist(dist)).toEqual([]);
+  const roof = scene.materials.roof.files[0]!;
+  const detail = scene.details![0]!.file;
+  rmSync(join(dist, "scenes/shared", roof));
+  rmSync(join(dir, detail));
+  rmSync(join(dir, preview));
+  expect(validateDist(dist)).toEqual([
+    `missing file: scenes/fixture-land/${detail}`,
+    `missing file: scenes/fixture-land/${preview}`,
+    `missing file: scenes/shared/${roof}`,
+  ]);
 });
 
 test("a missing data file, tile, page and headers file are each reported", () => {

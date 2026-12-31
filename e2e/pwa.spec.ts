@@ -36,6 +36,15 @@ async function goOffline(page: Page, navigation: boolean) {
   await tile;
 }
 
+test("a direct first visit can reopen the region offline after the worker takes control", async ({
+  page,
+}) => {
+  await page.goto("/fixture-land");
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  await goOffline(page, false);
+  await expect(page.getByRole("combobox", { name: en.search.label })).toBeEnabled();
+});
+
 test("the installed worker reopens the visited region offline", async ({ page, request }) => {
   await page.goto("/");
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);

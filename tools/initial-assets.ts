@@ -79,7 +79,7 @@ const limits = {
   home: { js: 371830, css: 20500 },
   about: { js: 324450, css: 19800 },
   index: { js: 326510, css: 19800 },
-  region: { js: 725120, css: 20000 },
+  region: { js: 710000, css: 20000 },
   items: { js: 735420, css: 20000 },
   bestiary: { js: 729240, css: 20000 },
 } as const satisfies Record<InitialRoute, { js: number; css: number }>;

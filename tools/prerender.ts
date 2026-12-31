@@ -35,6 +35,7 @@ import { installAssets, manifestPath } from "./install-assets.ts";
 import { serviceWorker } from "./service-worker.ts";
 import { h1Count, pageFile, writeRoutePages } from "./route-pages.ts";
 import { readJson } from "./read-json.ts";
+import { shareSceneFiles } from "./scene/stage.ts";
 import { writeShareImages } from "./share-images.ts";
 import { lastmods, pageText, readLastmod } from "./lastmod.ts";
 import { indexableAlternates, ownWords, THIN_WORDS } from "./thin-pages.ts";
@@ -110,6 +111,7 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
   const started = performance.now();
   process.env["NODE_ENV"] = "production";
   const server: ServerEntry = await import(pathToFileURL(resolve(options.ssr)).href);
+  shareSceneFiles(dist);
   serveFrom(dist, server.trackRequest);
   const read = (path: string): unknown => readJson(join(dist, path));
   const { inputs, book } = await server.loadInputs(read, origin, site, readBook(options.slugs));
@@ -135,15 +137,26 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
   const shell = readFileSync(kept, "utf8");
   checkTemplate(shell);
   const template = shell.replace("</head>", () => `  ${siteMeta(site, origin)}\n  </head>`);
+  // The page's styles and font come first; the app's files are found early but wait their turn.
+  const LOW = 'fetchpriority="low" crossorigin';
   // Separate module scripts let the browser yield between evaluating shared chunks and hydration.
   const startup = [...template.matchAll(/<link rel="modulepreload" crossorigin href="([^"]+)">/gu)]
-    .map(([, src]) => `<script type="module" crossorigin src="${src}"></script>`)
+    .map(([, src]) => `<script type="module" ${LOW} src="${src}"></script>`)
     .join("\n    ");
   const main = template.match(/<script type="module"[^>]*><\/script>/u)?.[0];
   if (main === undefined) throw new Error("Missing app module");
   const appTemplate = template
     .replace(/<link rel="modulepreload" crossorigin href="[^"]+">\s*/gu, "")
     .replace(main, "");
+  // Direct map visits can paint the prerendered header without another round trip.
+  // Keep the shared sheet external on the thousands of pages that reuse a region frame.
+  const mapTemplate = appTemplate.replace(
+    /<link rel="stylesheet" crossorigin href="\/(assets\/[^/"\\]+\.css)">/gu,
+    (_, file: string) => {
+      const css = readFileSync(join(dist, file), "utf8");
+      return `<style>${css.replace(/<\/style/giu, "<\\/style")}</style>`;
+    },
+  );
 
   const assetsFor = initialAssets(dist);
   const { apps, files } = await installAssets(site.englishPrefix);
@@ -159,13 +172,16 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
     lang: Locale,
     region?: string,
     world?: WorldViewFile,
+    directMap = false,
   ) => {
     const styles: Array<string> = [];
     const tags: Array<string> = [];
+    // Vite applies the map-only sheet when the map module loads. The header doesn't use it.
+    const styleLink = directMap ? 'rel="preload" as="style"' : 'rel="stylesheet"';
     for (const file of assetsFor(route, lang, false).extra) {
       if (file.endsWith(".css"))
-        styles.push(`<link rel="stylesheet" crossorigin href="/${escapeHtml(file)}">`);
-      else tags.push(`<link rel="modulepreload" crossorigin href="/${escapeHtml(file)}">`);
+        styles.push(`<link ${styleLink} crossorigin href="/${escapeHtml(file)}">`);
+      else tags.push(`<link rel="modulepreload" ${LOW} href="/${escapeHtml(file)}">`);
     }
     const { entry } = inputs;
     const data = ["atlas.json", entry.uiElements];
@@ -188,10 +204,13 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
     }
     for (const path of data)
       if (path !== undefined)
-        tags.push(`<link rel="preload" as="fetch" crossorigin href="/${escapeHtml(path)}">`);
-    // Both stylesheets block paint. Queue them before the scripts and module preloads.
-    const links = [...styles, startup, main, ...tags].join("\n    ");
-    return localize(appTemplate, lang).replace("</head>", () => links + "\n  </head>");
+        tags.push(`<link rel="preload" as="fetch" ${LOW} href="/${escapeHtml(path)}">`);
+    const app = main.replace(" crossorigin", () => ` ${LOW}`);
+    const links = [...styles, startup, app, ...tags].join("\n    ");
+    return localize(directMap ? mapTemplate : appTemplate, lang).replace(
+      "</head>",
+      () => links + "\n  </head>",
+    );
   };
 
   // Every page of the app is a file; English under /en leaves no unprefixed one.
@@ -225,6 +244,7 @@ export async function prerender(options: PrerenderOptions): Promise<void> {
       hub.page.head.lang,
       hub.seed.region,
       hub.seed.home?.world,
+      route === "region",
     );
     const html = documentHtml(hubTemplate, {
       lang: hub.page.head.lang,

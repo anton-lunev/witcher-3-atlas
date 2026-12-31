@@ -19,6 +19,8 @@
     "check:saves": "vitest run --project unit --silent=false tests/saves/real-saves.test.ts",
     "check": "pnpm run typecheck && pnpm run lint && pnpm run format:check && pnpm run i18n:check && pnpm test",
     "extract": "node tools/extract/cli.ts",
+    "scene:pack": "node tools/scene/build.ts",
+    "dev:local": "node tools/scene/local.ts",
     "fidelity": "node tools/fidelity/run.ts",
     "perf": "node tools/perf/run.ts",
     "perf:shape": "node tools/perf/shape.ts",

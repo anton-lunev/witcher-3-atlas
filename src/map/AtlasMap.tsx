@@ -1,4 +1,4 @@
-import OlMap from "ol/Map";
+import type OlMap from "ol/Map";
 import View from "ol/View";
 import { getCenter } from "ol/extent";
 import DragPan from "ol/interaction/DragPan";
@@ -16,9 +16,9 @@ import { useTranslation } from "react-i18next";
 import type { LoadedRegion } from "../data/atlas-data.ts";
 import { usePixelRatio } from "../ui/gameUi.tsx";
 import "./atlas-map.css";
+import { AtlasOlMap } from "./atlas-ol-map.ts";
 import { applyCamera, readCamera, sameCamera, type Camera } from "./camera.ts";
 import { warmNextTiles } from "./first-frame.ts";
-import { attachGlPins } from "./gl/attach.ts";
 import { createBaseLayers, disposeMap } from "./layers.ts";
 import { MapContext } from "./MapContext.ts";
 import { markMapMilestones } from "./milestones.ts";
@@ -29,6 +29,7 @@ import {
   coverResolution,
   fitFor,
   projectionFor,
+  sceneZoomLevels,
   viewExtent,
   viewLimits,
   zoomLevels,
@@ -39,9 +40,32 @@ import { WheelZoom } from "./wheel-zoom.ts";
 export interface AtlasMapProps {
   readonly region: LoadedRegion;
   readonly camera: Camera | undefined;
+  // Whether the 3D view is on: it zooms further in and out than the artwork.
+  readonly scene?: boolean;
   readonly onCameraChange: (camera: Camera) => void;
   readonly onMapReady?: (map: OlMap) => void;
   readonly children?: ReactNode;
+}
+
+const levelsFor = (
+  { manifest }: LoadedRegion,
+  size: ReadonlyArray<number>,
+  scene: boolean,
+): Array<number> =>
+  scene
+    ? sceneZoomLevels(manifest, size)
+    : zoomLevels(viewLimits(manifest).minResolution, zoomOutLimit(manifest, size));
+
+// OpenLayers rebuilds its limits from the stored options when a zoom limit is set.
+function relevel(map: OlMap, region: LoadedRegion, scene: boolean): void {
+  const size = map.getSize();
+  if (size === undefined) return;
+  const view = map.getView();
+  const levels = levelsFor(region, size, scene);
+  if (levels[0] === view.getMaxResolution() && levels.at(-1) === view.getMinResolution()) return;
+  view.set("resolutions", levels, true);
+  view.setMinZoom(0);
+  view.resolveConstraints(0);
 }
 
 let activeMaps = 0;
@@ -51,6 +75,28 @@ function retainSprites(): () => void {
   return () => {
     // OpenLayers caches generated sprites by canvas identity across all maps.
     if (--activeMaps === 0) iconCache.clear();
+  };
+}
+
+function loadGlPins(map: OlMap): () => void {
+  const group = map.getLayerGroup();
+  let disposed = false;
+  let detach: (() => void) | undefined;
+  const load = () => {
+    // The 3D renderer owns its pins. Canvas also works if the optional 2D WebGL chunk is offline.
+    void import("./gl/attach.ts").then(
+      ({ attachGlPins }) => {
+        if (!disposed) detach = attachGlPins(map);
+      },
+      () => {},
+    );
+  };
+  if (group.getVisible()) load();
+  else group.once("change:visible", load);
+  return () => {
+    disposed = true;
+    group.un("change:visible", load);
+    detach?.();
   };
 }
 
@@ -73,6 +119,8 @@ export function AtlasMap(props: AtlasMapProps): ReactNode {
   const mapReady = useEffectEvent((ready: OlMap) => props.onMapReady?.(ready));
   // The camera when the map is created; later cameras arrive through the effect below.
   const initialCamera = useEffectEvent(() => props.camera);
+  const scene = props.scene === true;
+  const sceneOn = useEffectEvent(() => scene);
 
   useEffect(() => {
     const element = target.current;
@@ -90,7 +138,7 @@ export function AtlasMap(props: AtlasMapProps): ReactNode {
       enableRotation: false,
       extent,
       constrainOnlyCenter: true,
-      resolutions: zoomLevels(minResolution, zoomOutLimit(manifest, size)),
+      resolutions: levelsFor(props.region, size, sceneOn()),
     });
     // WheelZoom drops MouseWheelZoom's 80 ms debounce; zoomDuration keeps dblclick/keys/pinch snappy.
     const interactions = defaultInteractions({
@@ -104,13 +152,15 @@ export function AtlasMap(props: AtlasMapProps): ReactNode {
       interactions.getArray().findIndex((interaction) => interaction instanceof DragPan),
       new SmoothDragPan(),
     );
-    const created = new OlMap({
+    const created = new AtlasOlMap({
       target: element,
       view,
       controls: [],
       interactions,
       pixelRatio: window.devicePixelRatio,
     });
+    created.finest = minResolution;
+    created.getLayerGroup().setVisible(!sceneOn());
     const layers = createBaseLayers(props.region, projection, () => created.getPixelRatio());
     for (const layer of layers) created.addLayer(layer);
     // After the target is set: the fit needs the map's size.
@@ -130,17 +180,10 @@ export function AtlasMap(props: AtlasMapProps): ReactNode {
       echoes.current.push(camera);
     }
     created.on("moveend", () => cameraChanged(readCamera(view)));
-    // OpenLayers rebuilds its limits from the stored options when a zoom limit is set.
-    created.on("change:size", () => {
-      const levels = zoomLevels(minResolution, zoomOutLimit(manifest, created.getSize() ?? size));
-      if (levels[0] === view.getMaxResolution()) return;
-      view.set("resolutions", levels, true);
-      view.setMinZoom(0);
-      view.resolveConstraints(0);
-    });
-    const stopWarming = warmNextTiles(created, props.region);
+    created.on("change:size", () => relevel(created, props.region, sceneOn()));
+    const stopWarming = sceneOn() ? undefined : warmNextTiles(created, props.region);
     const removeMirrors = addMirrors(created, props.region);
-    const detachGl = attachGlPins(created);
+    const detachGl = loadGlPins(created);
     // OpenLayers sends the first `moveend` from the second frame. A map with no
     // tiles to load renders only one, so the default view would never be reported.
     created.once("postrender", () => created.render());
@@ -153,7 +196,7 @@ export function AtlasMap(props: AtlasMapProps): ReactNode {
     });
     return () => {
       setMap(null);
-      stopWarming();
+      stopWarming?.();
       removeMirrors();
       detachGl();
       disposeMap(created);
@@ -165,6 +208,13 @@ export function AtlasMap(props: AtlasMapProps): ReactNode {
   useEffect(() => {
     map?.setPixelRatio(pixelRatio);
   }, [map, pixelRatio]);
+
+  // Before the camera effect below, whose resolution may lie past the artwork's limits.
+  useEffect(() => {
+    if (map === null) return;
+    map.getLayerGroup().setVisible(!scene);
+    relevel(map, props.region, scene);
+  }, [map, props.region, scene]);
 
   // On the numbers, not the object: a camera of equal value is never applied again.
   const x = props.camera?.x;
@@ -189,6 +239,7 @@ export function AtlasMap(props: AtlasMapProps): ReactNode {
       <div
         ref={target}
         className="atlas-map"
+        data-scene={scene || undefined}
         role="application"
         aria-label={t("map.label")}
         tabIndex={0}

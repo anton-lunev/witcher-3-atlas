@@ -26,7 +26,15 @@ import {
 } from "../data/atlas-data.ts";
 import { onIntent } from "../data/prefetch.ts";
 import { gwentAtom } from "../gwent/gwent-data.ts";
-import { loadBestiary, prepareItem, warm } from "./prepare.ts";
+import {
+  loadBestiary,
+  loadFilters,
+  loadGuide,
+  loadGwent,
+  loadJournal,
+  loadSearchBox,
+} from "./panel-loaders.ts";
+import { prepareItem, warm } from "./prepare.ts";
 import { Button } from "../components/ui/button.tsx";
 import { CONTROL_FRAME } from "./classes.ts";
 
@@ -108,6 +116,7 @@ export function MapTopRow(props: {
           <div className="flex min-w-0 flex-1 items-start gap-1">{props.start}</div>
           <Button
             ref={opener}
+            {...onIntent(() => warm(loadSearchBox()))}
             aria-label={t("layout.openSearch")}
             variant="tile"
             onClick={() => props.onSearchOpenChange(true)}
@@ -124,8 +133,13 @@ function useTabIntent() {
   const registry = use(RegistryContext);
   return (id: LeftTab) =>
     onIntent(() => {
-      if (id === "gwent") registry.get(gwentAtom);
-      else if (id === "items") {
+      if (id === "filters") warm(loadFilters());
+      else if (id === "guide") warm(loadGuide());
+      else if (id === "quests") warm(loadJournal());
+      else if (id === "gwent") {
+        warm(loadGwent());
+        registry.get(gwentAtom);
+      } else if (id === "items") {
         prepareItem(registry);
         registry.get(itemCatalogAtom);
         registry.get(catalogStringsAtom(registry.get(activeLocaleAtom)));
@@ -155,8 +169,15 @@ function hasPanel(id: LeftTab, content: ReactNode): boolean {
   return id === "filters" || id === "quests" || content !== undefined;
 }
 
-function isDeferredTab(tab: PanelTab | null): tab is "items" | "bestiary" | "gwent" {
-  return tab === "items" || tab === "bestiary" || tab === "gwent";
+function isDeferredTab(tab: PanelTab | null): tab is LeftTab {
+  return (
+    tab === "filters" ||
+    tab === "guide" ||
+    tab === "items" ||
+    tab === "bestiary" ||
+    tab === "gwent" ||
+    tab === "quests"
+  );
 }
 
 function PanelButton({
@@ -195,7 +216,7 @@ export function PanelTabs(
     "-m-1 min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain p-1 w3-scroll not-[[data-selected]]:hidden";
   const panel = {
     active: props.value,
-    pending: props.pending !== undefined,
+    pending: props.pending,
     onFocus: props.onPanelFocus,
     className: scroll,
   };
@@ -286,7 +307,7 @@ export function LeftPanel({
     onClick: () => props.onChoose(id),
   });
   const panel = {
-    pending: props.pending !== undefined,
+    pending: props.pending,
     active: props.open ? value : null,
     "data-map-cover": "left",
     className: `${props.panelClassName} ${props.open ? "not-[[data-selected]]:hidden" : "hidden"}`,
@@ -363,20 +384,21 @@ function KeptPanel({
 }: Omit<ComponentProps<typeof TabsPanel>, "children" | "value"> & {
   readonly value: LeftTab;
   readonly active: PanelTab | null;
-  readonly pending: boolean;
+  readonly pending: LeftTab | undefined;
   readonly children: ReactNode;
 }): ReactNode {
   const panel = useRef<HTMLDivElement>(null);
   if (!hasPanel(value, children)) return null;
   const shown = active === value;
+  const busy = shown && pending !== undefined;
   return (
     <TabsPanel
       ref={panel}
       value={value}
       keepMounted
       {...rest}
-      inert={shown && pending}
-      aria-busy={(shown && pending) || undefined}
+      inert={busy && pending !== value}
+      aria-busy={busy || undefined}
     >
       <Activity mode={shown ? "visible" : "hidden"}>
         <KeptScroll panel={panel}>{children}</KeptScroll>

@@ -32,6 +32,7 @@ import {
   setStartFocus,
   startPinStyle,
 } from "../quests/objective-layer.ts";
+import { sceneOf } from "./atlas-ol-map.ts";
 import { OBJECTIVE_OVERLAY } from "./layer-order.ts";
 import {
   CLUSTER_DISTANCE,
@@ -289,6 +290,8 @@ function travelOrder(one: FeatureLike, other: FeatureLike): number {
 // A hit counts only within the unselected sprite: the selected one also holds the glow,
 // and a click on that glow is meant for whatever lies under it (docs/ui.md section 12).
 export function pinAt(map: OlMap, pixel: Pixel): PinHit | undefined {
+  const scene = sceneOf(map);
+  if (scene !== undefined) return scene.pinAt(pixel);
   const view = map.getView();
   const viewState = view.getState();
   const coordinate = map.getCoordinateFromPixel(pixel);
@@ -389,6 +392,8 @@ function* startsNear(
 
 // Only the start's picture takes hits. The glow and search circle can cover other pins.
 export function startAt(map: OlMap, pixel: Pixel): StartHit | undefined {
+  const scene = sceneOf(map);
+  if (scene !== undefined) return scene.startAt(pixel);
   const viewState = map.getView().getState();
   const coordinate = map.getCoordinateFromPixel(pixel);
   if (coordinate === null) return undefined;
@@ -540,6 +545,8 @@ export function attachMapInteractions(
   // True when the pins under `hit` spread out.
   const spreadFrom = (hit: PinHit): boolean => {
     cancelSpreadWait();
+    // The 3D view groups a pile into a card instead.
+    if (sceneOf(map) !== undefined) return false;
     const pile = overlapping(map, hit.layer, hit.pin);
     const plan = planSpread(map, hit.layer, pile);
     if (plan === undefined) return false;
@@ -604,6 +611,7 @@ export function attachMapInteractions(
   // A pin, name or quest start answers the first click; OpenLayers holds singleclick about 250 ms
   // for a double click. Only an empty click waits, so a double-click zoom keeps the selection.
   const chosen = (pixel: number[]) => {
+    const scene = sceneOf(map);
     const hit = pinAt(map, pixel);
     const start = hit === undefined ? startAt(map, pixel) : undefined;
     const quest = start === undefined ? undefined : startTarget(map, start)?.quest;
@@ -611,8 +619,11 @@ export function attachMapInteractions(
       quest !== undefined
         ? undefined
         : (hit?.pin ??
-          map.forEachFeatureAtPixel(pixel, (name) => name, { layerFilter: isPlaceLabelLayer }) ??
-          glNameAt(map, pixel));
+          (scene === undefined
+            ? (map.forEachFeatureAtPixel(pixel, (name) => name, {
+                layerFilter: isPlaceLabelLayer,
+              }) ?? glNameAt(map, pixel))
+            : scene.nameAt(pixel)));
     return { hit, quest, pin, start };
   };
   // Pointer events report no click count, so the second click of a double click is told by time

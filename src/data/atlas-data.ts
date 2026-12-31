@@ -77,14 +77,27 @@ const CACHED_MANIFESTS = 16;
 
 const base = import.meta.env.BASE_URL;
 const entryUrl = `${base}atlas.json`;
+// A path the entry gives, which is relative to atlas.json.
+export const atlasUrl = (path: string): string => `${base}${path}`;
+
+// On a plain map visit, let the first tiles and map controls get ahead of secondary overlays.
+// A link to a specific floor, pin or entry may need those files immediately.
+function overlayPriority(): RequestPriority {
+  if (typeof location === "undefined") return "auto";
+  if (/\/(?:bestiary|items)\//u.test(location.pathname)) return "auto";
+  const query = new URLSearchParams(location.search);
+  for (const key of ["x", "y", "res", "tilt", "turn"]) query.delete(key);
+  return query.size === 0 ? "low" : "auto";
+}
 
 export const fetchJson = <S extends Schema.ConstraintDecoder<unknown>>(
   url: string,
   schema: S,
+  priority?: () => RequestPriority,
 ): ManifestLoad<S["Type"]> =>
   Effect.tryPromise({
     try: async (signal) => {
-      const response = await fetch(url, { signal });
+      const response = await fetch(url, { signal, priority: priority?.() ?? "auto" });
       if (!response.ok) throw response.status;
       return await response.text();
     },
@@ -213,7 +226,7 @@ export class AtlasData extends Context.Service<
         const { manifest, baseUrl } = yield* region(id);
         const file = manifest.files.interiors;
         if (file === undefined) return { region: id, interiors: [] };
-        return yield* fetchJson(`${baseUrl}${file}`, InteriorIndex);
+        return yield* fetchJson(`${baseUrl}${file}`, InteriorIndex, overlayPriority);
       });
 
       const quests = Effect.fn("AtlasData.quests")(function* (
@@ -222,27 +235,29 @@ export class AtlasData extends Context.Service<
         const { manifest, baseUrl } = yield* region(id);
         const file = manifest.files.quests;
         if (file === undefined) return { region: id, quests: [] };
-        return yield* fetchJson(`${baseUrl}${file}`, QuestIndex);
+        return yield* fetchJson(`${baseUrl}${file}`, QuestIndex, overlayPriority);
       });
 
       const regionalFile = <S extends Schema.ConstraintDecoder<unknown>>(
         key: keyof RegionManifest["files"],
         schema: S,
+        priority?: () => RequestPriority,
       ) =>
         Effect.fnUntraced(function* (id: RegionId) {
           const { manifest, baseUrl } = yield* region(id);
           const file = manifest.files[key];
           if (file === undefined) return undefined;
-          return yield* fetchJson(baseUrl + file, schema);
+          return yield* fetchJson(baseUrl + file, schema, priority);
         });
 
       const entryFile = <S extends Schema.ConstraintDecoder<unknown>>(
         key: keyof AtlasEntry & keyof AtlasData["Service"],
         schema: S,
+        priority?: () => RequestPriority,
       ) => {
         const load = Effect.gen(function* () {
           const file = (yield* entry)[key];
-          return file === undefined ? undefined : yield* fetchJson(base + file, schema);
+          return file === undefined ? undefined : yield* fetchJson(base + file, schema, priority);
         });
         return key === "loot" ? load : load.pipe(Effect.withSpan(`AtlasData.${key}`));
       };
@@ -264,13 +279,13 @@ export class AtlasData extends Context.Service<
         legend,
         interiors,
         quests,
-        featuredContainers: regionalFile("featuredContainers", ContainersFile),
+        featuredContainers: regionalFile("featuredContainers", ContainersFile, overlayPriority),
         containers: regionalFile("containers", ContainersFile),
         floorContainers: regionalFile("containerFloors", FloorContainers),
         herbs: regionalFile("herbs", HerbsFile),
-        merchants: regionalFile("merchants", MerchantsFile),
-        monsters: regionalFile("monsters", MonstersFile),
-        bestiary: entryFile("bestiary", BestiaryFile),
+        merchants: regionalFile("merchants", MerchantsFile, overlayPriority),
+        monsters: regionalFile("monsters", MonstersFile, overlayPriority),
+        bestiary: entryFile("bestiary", BestiaryFile, overlayPriority),
         bestiaryStrings,
         loot: entryFile("loot", LootFile),
         uiElements: entryFile("uiElements", UiElementsFile),

@@ -2,12 +2,34 @@ import { Effect, Record, Schema } from "effect";
 import { largeFiles, type Decode, type Decoded } from "./manifest-files.ts";
 import { askWorker } from "./worker-request.ts";
 
+// Let the region validators race the data. Offline or late imports leave the schema decoder in place.
+let fastDecodeJson: typeof import("./fast-validate.ts").fastDecodeJson | undefined;
+export async function prepareRegionDecoders(): Promise<void> {
+  fastDecodeJson ??= (await import("./fast-validate.ts")).fastDecodeJson;
+}
+
 // Keep the validated search JSON for the index worker only while its file is reachable.
 const searchJson = new WeakMap<object, string>();
 export const validatedSearchJson = (file: object) => searchJson.get(file);
+const compiledDecoders = new WeakMap<
+  Schema.ConstraintDecoder<unknown>,
+  (text: string) => Effect.Effect<unknown, unknown>
+>();
 let worker: Worker | undefined;
 let pending = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
+
+function decodeInline<S extends Schema.ConstraintDecoder<unknown>>(
+  schema: S,
+  text: string,
+): Effect.Effect<S["Type"], string> {
+  let run = compiledDecoders.get(schema);
+  if (run === undefined) {
+    run = Schema.decodeEffect(Schema.fromJsonString(schema));
+    compiledDecoders.set(schema, run);
+  }
+  return run(text).pipe(Effect.mapError(String)) as Effect.Effect<S["Type"], string>;
+}
 
 async function decode(request: Decode): Promise<Decoded> {
   if (!worker) {
@@ -36,9 +58,10 @@ export function decodeManifest<S extends Schema.ConstraintDecoder<unknown>>(
   schema: S,
   text: string,
 ): Effect.Effect<S["Type"], string> {
-  const inline = Effect.suspend(() =>
-    Schema.decodeEffect(Schema.fromJsonString(schema))(text),
-  ).pipe(Effect.mapError(String));
+  const inline = Effect.suspend(() => {
+    const fast = fastDecodeJson?.(schema, text);
+    return fast !== undefined ? Effect.succeed(fast as S["Type"]) : decodeInline(schema, text);
+  });
   // For small responses the worker round trip costs more than validating in place.
   if (text.length < 512 * 1024 || typeof Worker === "undefined") return inline;
   const file = Record.keys(largeFiles).find((key) => Object.is(largeFiles[key], schema));

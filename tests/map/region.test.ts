@@ -8,6 +8,7 @@ import {
   fitFor,
   layerExtent,
   projectionFor,
+  sceneZoomLevels,
   tileGridFor,
   tileUrl,
   viewExtent,
@@ -318,4 +319,16 @@ test("zoom levels run from the limit to the finest view, every step at least √
   expect(zoomLevels(1, 5)).toEqual([5, 2, 1]);
   expect(zoomLevels(1, 6)).toEqual([6, 4, 2, 1]);
   expect(zoomLevels(2, 8)).toEqual([8, 4, 2]);
+});
+
+test("the 3D view zooms from the whole region to a single house on the 2D map's own steps", () => {
+  const manifest = manifestOf([PAINTED, MINIMAP]);
+  const levels = sceneZoomLevels(manifest, [1440, 900]);
+  const [west, south, east, north] = viewExtent(manifest);
+  expect(levels).toEqual(levels.toSorted((one, other) => other - one));
+  expect(levels[0]! * 1440).toBeGreaterThan(east - west);
+  expect(levels[0]! * 900).toBeGreaterThan(north - south);
+  expect(levels.at(-1)).toBeLessThanOrEqual(0.03);
+  const { minResolution } = viewLimits(manifest);
+  expect(Math.log2(minResolution / levels.at(-1)!) % 1).toBe(0);
 });

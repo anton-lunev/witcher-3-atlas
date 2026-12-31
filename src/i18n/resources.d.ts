@@ -1116,6 +1116,21 @@ export default interface Resources {
       "unsupported": "Unsupported save version ({{version}})",
       "whereKept": "The game keeps its saves in Documents › The Witcher 3 › gamesaves."
     },
+    "scene": {
+      "dismiss": "Dismiss",
+      "failed": "The 3D view did not load, so the map is flat again.",
+      "incomplete": "Part of the 3D view did not load.",
+      "loading": "Loading the 3D view…",
+      "north": "Face north",
+      "short": "3D",
+      "show": "3D view",
+      "surface": "Return to surface",
+      "tiltLess": "Tilt towards the map",
+      "tiltMore": "Tilt towards the horizon",
+      "turnLeft": "Turn left",
+      "turnRight": "Turn right",
+      "unsupported": "This browser cannot draw the 3D view, so the map stays flat."
+    },
     "search": {
       "craftedCount_one": "Crafted from {{formatted}} diagram or formula",
       "craftedCount_other": "Crafted from {{formatted}} diagrams or formulae",
@@ -1333,10 +1348,12 @@ export default interface Resources {
       "help": "Show this list",
       "keys": {
         "enter": "Enter",
+        "shift": "Shift",
         "space": "Space"
       },
       "nextPin": "Next pin or quest start in view, while the map has focus",
       "open": "Shortcuts",
+      "orbit": "Turn and tilt the 3D view, while the map has focus",
       "pan": "Move the map (map focused)",
       "previousPin": "Previous pin or quest start in view, while the map has focus",
       "quests": "Open or close the quest panel",

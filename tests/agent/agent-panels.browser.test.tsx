@@ -667,6 +667,7 @@ test("an agent filters and orders the journal, hides done quests and lists every
 
 test("an agent opens the tracked quest's objectives in the journal from the tracker", async () => {
   await openRegion(`/fixture-land?x=-100&y=-150&res=0.5&quest=${Q1}`);
+  await expect.element(page.getByRole("button", { name: en.quests.showAll })).toBeEnabled();
   await expect.element(questPanel()).not.toBeInTheDocument();
   expectNames(en.quests.showAll);
   await press(en.quests.showAll);

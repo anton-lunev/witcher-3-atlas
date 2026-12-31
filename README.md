@@ -4,7 +4,7 @@ An interactive map of The Witcher 3: Wild Hunt, Hearts of Stone and Blood and Wi
 
 **Open the atlas: <https://witcher3-map.antonylunev.workers.dev>**
 
-[![The world view: the game's map of the Continent, with a summary card for Velen](https://witcher3-map.antonylunev.workers.dev/readme/world-view.webp)](https://witcher3-map.antonylunev.workers.dev)
+[![The world view: the game's map of the Continent, with a summary card for Velen](https://witcher3-map.antonylunev.workers.dev/readme/world-view.webp?v=3d)](https://witcher3-map.antonylunev.workers.dev)
 
 ## Demo
 
@@ -19,6 +19,7 @@ From the world view to Velen, the quest Fools' Gold found by search, its objecti
 - Install the atlas in English or Russian. Reopen recent regions and viewed tiles offline while they remain cached.
 - Choose a hub on the world map to open its region. Hover or focus it to see place and quest counts and your completion.
 - Explore eight regions including White Orchard, Velen and Novigrad (one map), the Skellige Isles, Kaer Morhen, Toussaint, the Royal Palace in Vizima, the Isle of Mists and Other Worlds.
+- Switch to [3D](docs/3d-integration.md) in all eight regions. Tilt and rotate the map to follow a road through the mountains or look beneath the surface at a dungeon floor.
 - Zoom from painted region maps to detailed outdoor minimaps where available. The artwork continues past its edges as a blurred reflection.
 - Use the overview inset to find your bearings and the region switcher to change maps. The atlas remembers your last view of each region.
 
@@ -115,18 +116,20 @@ From the world view to Velen, the quest Fools' Gold found by search, its objecti
 
 ## Screenshots
 
-| | |
+| Novigrad in 3D | Kaer Morhen in 3D |
 |---|---|
-| [![Velen with the notice board at the Inn at the Crossroads selected](https://witcher3-map.antonylunev.workers.dev/readme/region-map.webp)](https://witcher3-map.antonylunev.workers.dev/velen-novigrad) | [![Search results for "griffin"](https://witcher3-map.antonylunev.workers.dev/readme/search.webp)](https://witcher3-map.antonylunev.workers.dev/velen-novigrad) |
+| [![Novigrad rooftops and harbour in 3D](https://witcher3-map.antonylunev.workers.dev/readme/novigrad-3d.webp?v=3d)](https://witcher3-map.antonylunev.workers.dev/velen-novigrad?x=520&y=1815&res=0.4&tilt=60&turn=18) | [![Kaer Morhen and its valley in 3D](https://witcher3-map.antonylunev.workers.dev/readme/kaer-morhen-3d.webp?v=3d)](https://witcher3-map.antonylunev.workers.dev/kaer-morhen?x=-57&y=32&res=0.31&tilt=60&turn=12) |
+| **2D region map** | **Search** |
+| [![Velen with the notice board at the Inn at the Crossroads selected](https://witcher3-map.antonylunev.workers.dev/readme/region-map.webp?v=3d)](https://witcher3-map.antonylunev.workers.dev/velen-novigrad) | [![Search results for "griffin"](https://witcher3-map.antonylunev.workers.dev/readme/search.webp?v=3d)](https://witcher3-map.antonylunev.workers.dev/velen-novigrad) |
 | A selected place: the notice board at the Inn at the Crossroads and the quests it starts. | Search: quests, places and items from one field. |
-| [![The quest journal for Fools' Gold, with its objectives and their places on the map](https://witcher3-map.antonylunev.workers.dev/readme/quest-journal.webp)](https://witcher3-map.antonylunev.workers.dev/velen-novigrad) | [![Crow's Perch, second floor, with the level picker](https://witcher3-map.antonylunev.workers.dev/readme/indoor-floor.webp)](https://witcher3-map.antonylunev.workers.dev/velen-novigrad) |
+| [![The quest journal for Fools' Gold, with its objectives and their places on the map](https://witcher3-map.antonylunev.workers.dev/readme/quest-journal.webp?v=3d)](https://witcher3-map.antonylunev.workers.dev/velen-novigrad) | [![Crow's Perch, second floor, with the level picker](https://witcher3-map.antonylunev.workers.dev/readme/indoor-floor.webp?v=3d)](https://witcher3-map.antonylunev.workers.dev/velen-novigrad) |
 | The quest journal: Fools' Gold's objectives, revealed, and their places on the map. | Indoor maps: Crow's Perch, floor 2 of 3, with the level picker. |
-| [![Gear for level 24, with the item card for the sword Teigr](https://witcher3-map.antonylunev.workers.dev/readme/gear-for-my-level.webp)](https://witcher3-map.antonylunev.workers.dev/velen-novigrad) | [![The bestiary entry for griffins and their spawn sites in Velen](https://witcher3-map.antonylunev.workers.dev/readme/bestiary.webp)](https://witcher3-map.antonylunev.workers.dev/velen-novigrad) |
+| [![Gear for level 24, with the item card for the sword Teigr](https://witcher3-map.antonylunev.workers.dev/readme/gear-for-my-level.webp?v=3d)](https://witcher3-map.antonylunev.workers.dev/velen-novigrad) | [![The bestiary entry for griffins and their spawn sites in Velen](https://witcher3-map.antonylunev.workers.dev/readme/bestiary.webp?v=3d)](https://witcher3-map.antonylunev.workers.dev/velen-novigrad) |
 | Gear for my level: the best gear for level 24, and the game-style card of Teigr with its place on the map. | Bestiary: where to find griffins, their weaknesses and drops. |
-| [![Gwent cards with four marked as owned and Vernon Roche's card face](https://witcher3-map.antonylunev.workers.dev/readme/gwent-cards.webp)](https://witcher3-map.antonylunev.workers.dev/velen-novigrad) | [![Novigrad on a phone](https://witcher3-map.antonylunev.workers.dev/readme/phone.webp)](https://witcher3-map.antonylunev.workers.dev/velen-novigrad) |
+| [![Gwent cards with four marked as owned and Vernon Roche's card face](https://witcher3-map.antonylunev.workers.dev/readme/gwent-cards.webp?v=3d)](https://witcher3-map.antonylunev.workers.dev/velen-novigrad) | [![Novigrad on a phone](https://witcher3-map.antonylunev.workers.dev/readme/phone.webp?v=3d)](https://witcher3-map.antonylunev.workers.dev/velen-novigrad) |
 | Gwent cards: owned cards ticked by hand, and Vernon Roche's card face. | On a phone: Novigrad with the panels lowered. |
 
-The screenshots and the demo show the game's artwork, so they are not in this repository. `tools/readme-media.ts` takes them from the live site with a fresh browser profile, no save, and progress marked by hand; the site serves them from `/readme/`.
+The screenshots and the demo show the game's artwork, so they are not in this repository. `tools/readme-media.ts` captures them from a staged build or the live site with a fresh browser profile, no save, and progress marked by hand. The site serves them from `/readme/`.
 
 ## How it works
 
@@ -167,7 +170,7 @@ The extractor writes `atlas.json` and, under `data/`, a coverage report, a manif
 
 `pnpm run deploy` builds, validates and publishes the site. The steps, the checks after a deployment and the deployment log are in [docs/release.md](docs/release.md).
 
-To refresh the README media, install Chromium with `pnpm exec playwright install chromium`, then run `node tools/readme-media.ts --base https://witcher3-map.antonylunev.workers.dev` before deploying. The tool captures the version already live. It writes the screenshots, `demo.webm` and the animated `demo.webp` into `public/readme/`, which git ignores and the build copies into the site. On a fresh checkout, generate these files before deploying so the README links keep working.
+To refresh the README media, install Chromium with `pnpm exec playwright install chromium`, then run `node tools/readme-media.ts --base https://witcher3-map.antonylunev.workers.dev` before deploying. To capture a staged production build, pass its origin as `--base`. The 3D views require the Novigrad and Kaer Morhen scene packs. It writes the screenshots, `demo.webm` and the animated `demo.webp` into `public/readme/`, which git ignores and the build copies into the site. On a fresh checkout, generate these files before deploying so the README links keep working.
 
 ### Documentation
 

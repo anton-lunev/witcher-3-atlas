@@ -16,8 +16,10 @@ export default defineConfig(({ command, isSsrBuild }) => ({
           manifest: true,
           rolldownOptions: {
             output: {
+              // Rolldown otherwise puts the names of every importing entry in the URL.
+              chunkFileNames: ({ name }) =>
+                name.includes("~") ? "assets/shared-[hash].js" : "assets/[name]-[hash].js",
               codeSplitting: {
-                // Consolidate only shared static imports. Lazy routes keep their own dependencies.
                 groups: [
                   {
                     name: "effect",
@@ -26,6 +28,18 @@ export default defineConfig(({ command, isSsrBuild }) => ({
                     priority: 2,
                   },
                   { name: "startup", tags: ["$initial"], minShareCount: 2, priority: 1 },
+                  // Keep other pages separate before merging the map's small shared imports.
+                  {
+                    name: "pages",
+                    test: /src\/routes\/(Home|About|EntityIndex)\.tsx$/u,
+                    entriesAware: true,
+                  },
+                  {
+                    name: "region",
+                    test: /src\/routes\/Region\.tsx$/u,
+                    entriesAware: true,
+                    entriesAwareMergeThreshold: 60_000,
+                  },
                 ],
               },
             },

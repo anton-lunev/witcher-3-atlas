@@ -44,7 +44,7 @@ import { readMapTokens, type MapTokens } from "../map/tokens.ts";
 import { SameOriginIcon } from "../map/same-origin-icon.ts";
 import { ZoomFrozenLayer } from "../map/zoom-frozen-layer.ts";
 import { markersOnLevels, type Marker } from "./model.ts";
-import { TYPE_MARK_KEYS } from "./QuestTypeFilter.tsx";
+import { TYPE_MARK_KEYS } from "./type-mark.ts";
 
 // The map's radius-circle fill comes from the game art in docs/ui.md section 7.2.
 const AREA_ALPHA = 0.298;

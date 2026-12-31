@@ -9,6 +9,8 @@ import {
 import { pinTypeName, textOf } from "./names.ts";
 import type { FeatureId, FeaturesFile, LegendFile, RegionId, StringsFile } from "./schema.ts";
 
+const EMPTY_LABELS: ReadonlyMap<FeatureId, string> = new Map();
+
 // Only a pin with a name of its own is labelled (docs/ui.md section 7.2): a grindstone the game
 // names "Grindstone" carries its kind, not a place's name.
 function labelsOf(
@@ -16,15 +18,20 @@ function labelsOf(
   features: FeaturesFile | undefined,
   legend: LegendFile | undefined,
 ): ReadonlyMap<FeatureId, string> {
-  if (strings === undefined || features === undefined) return new Map();
-  return new Map(
-    features.features.flatMap((feature) => {
-      const text = textOf(strings, feature.nameStringId);
-      return text === undefined || text === pinTypeName(feature.pinType, strings, legend)
-        ? []
-        : [[feature.id, text] as const];
-    }),
-  );
+  if (strings === undefined || features === undefined) return EMPTY_LABELS;
+  const labels = new Map<FeatureId, string>();
+  const typeNames = new Map<string, string | undefined>();
+  for (const feature of features.features) {
+    const text = textOf(strings, feature.nameStringId);
+    if (text === undefined) continue;
+    let typeName = typeNames.get(feature.pinType);
+    if (typeName === undefined && !typeNames.has(feature.pinType)) {
+      typeName = pinTypeName(feature.pinType, strings, legend);
+      typeNames.set(feature.pinType, typeName);
+    }
+    if (text !== typeName) labels.set(feature.id, text);
+  }
+  return labels;
 }
 
 // This synchronous projection keeps the labels stable across camera writes.

@@ -20,6 +20,7 @@ const INTERIORS_URL = "/data/regions/fixture-land/interiors.ffffffffffffffff.jso
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 interface FailedThenServed {
@@ -154,6 +155,34 @@ test("a manifest read twice in sequence is requested once", async () => {
   );
   expect(urls(spy)).toEqual(["/atlas.json", MANIFEST_URL]);
 });
+
+test.each([
+  ["/fixture-land", "low"],
+  ["/fixture-land?x=30&y=40&res=1&tilt=52&turn=0", "low"],
+  ["/fixture-land?floor=cave.t", "auto"],
+  ["/fixture-land?sel=cave", "auto"],
+  ["/ru/bestiary/griffins", "auto"],
+])(
+  "a visit to %s gives the interior overlay %s priority without delaying the base map",
+  async (path, priority) => {
+    vi.stubGlobal("location", new URL(path, "https://atlas.test/"));
+    const spy = serve({
+      ...ALL,
+      [MANIFEST_URL]: {
+        ...MANIFEST,
+        files: { ...MANIFEST.files, interiors: "interiors.ffffffffffffffff.json" },
+      },
+      [INTERIORS_URL]: { region: "fixture-land", interiors: FIXTURE_INTERIORS },
+    });
+    const id = region("fixture-land");
+    await withData((data) =>
+      Effect.all([data.features(id), data.interiors(id)], { concurrency: "unbounded" }),
+    );
+    expect(spy.mock.calls).toHaveLength(4);
+    for (const [url, options] of spy.mock.calls)
+      expect(options?.priority).toBe(url === INTERIORS_URL ? priority : "auto");
+  },
+);
 
 test("a region loads its interiors beside its manifest", async () => {
   const interiors = { region: "fixture-land", interiors: FIXTURE_INTERIORS };

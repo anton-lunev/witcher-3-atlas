@@ -98,18 +98,14 @@ if (import.meta.env.PROD && import.meta.env.MODE !== "test" && "serviceWorker" i
   const register = () => {
     const workers = navigator.serviceWorker;
     if (!workers.controller) {
-      // The first page fetched its region before the worker took control. Reuse the HTTP cache.
+      // One message avoids replaying the first visit's entire waterfall on the main thread.
       workers.addEventListener(
         "controllerchange",
         () => {
-          for (const { name } of performance.getEntriesByType("resource")) {
-            const url = new URL(name);
-            if (
-              url.origin === location.origin &&
-              /^\/(?:assets\/|data\/|pages\/|atlas\.json$)/u.test(url.pathname)
-            )
-              void fetch(url, { cache: "force-cache" }).catch(() => {});
-          }
+          workers.controller?.postMessage({
+            type: "cache-visit",
+            urls: performance.getEntriesByType("resource").map(({ name }) => name),
+          });
         },
         { once: true },
       );

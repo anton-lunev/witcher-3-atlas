@@ -22,6 +22,7 @@ import {
   splitResolution,
   type IndoorPins,
 } from "./features.ts";
+import { finestResolution } from "./atlas-ol-map.ts";
 import { dimOtherPins } from "./highlight.ts";
 import { pinStackZ, type PinStack } from "./layer-order.ts";
 import { useMap } from "./MapContext.ts";
@@ -91,7 +92,7 @@ export function FeatureLayer(props: {
     }
   }, [layer, names, props.placeNames]);
   useEffect(() => {
-    setLayerSplitResolution(layer, splitResolution(map.getView().getMinResolution()));
+    setLayerSplitResolution(layer, splitResolution(finestResolution(map)));
   }, [map, layer]);
   useEffect(() => {
     setLayerGrouping(layer, props.forceGrouping === true || grouped);

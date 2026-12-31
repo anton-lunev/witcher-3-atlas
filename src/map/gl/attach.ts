@@ -8,6 +8,7 @@ import {
   GL_DRAWS_PINS,
   GL_DRAWS_QUESTS,
   GL_NAME_AT,
+  ZoomFrozenLayer,
 } from "../zoom-frozen-layer.ts";
 import { GlQuestLayer } from "./quests.ts";
 import { GlPinsLayer } from "./scene.ts";
@@ -23,7 +24,9 @@ export function attachGlPins(map: OlMap): () => void {
   let quests: GlQuestLayer | undefined;
   let failed = false;
   let questsFailed = false;
+  const group = map.getLayerGroup();
   const start = (added: BaseLayer) => {
+    if (!group.getVisible()) return;
     const overlay: unknown = added.get("overlay");
     if (overlay === OBJECTIVE_OVERLAY) startQuests();
     if (layer !== undefined || failed || (overlay !== PIN_OVERLAY && overlay !== INDOOR_OVERLAY))
@@ -51,12 +54,21 @@ export function attachGlPins(map: OlMap): () => void {
     map.addLayer(quests);
     map.set(GL_DRAWS_QUESTS, true);
   };
-  map.getLayers().forEach(start);
+  // A direct 3D visit uses its own pins. Defer both 2D contexts until the first switch back.
+  const scan = () => {
+    if (!group.getVisible()) return;
+    map.getLayers().forEach(start);
+    // OpenLayers still waits for a pending canvas image after GL takes over and skips its renderer.
+    for (const item of map.getAllLayers())
+      if (item instanceof ZoomFrozenLayer && item.drawnByGl()) item.clearRenderer();
+  };
+  scan();
+  const visibility = group.on("change:visible", scan);
   const listener = map
     .getLayers()
     .on("add", (event: CollectionEvent<BaseLayer>) => start(event.element));
   return () => {
-    unByKey(listener);
+    unByKey([listener, visibility]);
     if (quests !== undefined) {
       map.set(GL_DRAWS_QUESTS, false);
       map.removeLayer(quests);

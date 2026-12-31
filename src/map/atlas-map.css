@@ -25,3 +25,18 @@
   left: 0;
   top: 0;
 }
+
+/* The viewport exists before the lazy scene controller can paint its first frame. */
+.atlas-map[data-scene] > .ol-viewport:not(:has(> .atlas-map-scene)) {
+  visibility: hidden;
+}
+
+/* The 3D view lies over the layers and lets the pointer through to the map's viewport. */
+.atlas-map-scene,
+.atlas-map-scene > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}

@@ -25,6 +25,7 @@ import { Button, buttonVariants } from "../components/ui/button.tsx";
 import { DialogTrigger } from "../components/ui/dialog.tsx";
 import {
   activeLocaleAtom,
+  atlasUrl,
   entryAtom,
   failureOf,
   featuresAtom,
@@ -43,14 +44,7 @@ import {
 } from "../data/atlas-data.ts";
 import { pinsById } from "../data/by-id.ts";
 import { cardTitle, namedPlaces, nearestPlace } from "../data/card-title.ts";
-import {
-  featureLabel,
-  namedItemText,
-  pinTypeLabel,
-  plainGameText,
-  regionName,
-  textOf,
-} from "../data/names.ts";
+import { featureLabel, namedItemText, pinTypeLabel, plainGameText, textOf } from "../data/names.ts";
 import {
   containerDetailsTitle,
   containerTitle,
@@ -74,12 +68,9 @@ import {
   type StringId,
 } from "../data/schema.ts";
 import type { ItemSourcesState } from "../items/ItemSourcesPanel.tsx";
-import { useItemCatalog } from "../items/useItemCatalog.ts";
-import { givenAt, listedSources, setSources } from "../items/browse.ts";
 import { RowPlace } from "../items/selected-row.ts";
 import type { ItemSetState } from "../items/ItemSetPanel.tsx";
 import { OpenItem } from "../items/open-item.ts";
-import { findSources, regionSourcePins } from "../items/sources.ts";
 import { IndoorMaps, planInView } from "../interiors/IndoorMaps.tsx";
 import { levelWords } from "../interiors/level-words.ts";
 import { BUILDING_MAX_RESOLUTION, CAVE_MAX_RESOLUTION } from "../interiors/overlay.ts";
@@ -96,30 +87,32 @@ import { WithShownLevels } from "../interiors/WithShownLevels.tsx";
 import { useIndoorFloor } from "../interiors/useIndoorFloor.ts";
 import { coveredBoxes, fitOpen, levelAtLeast, showOpen } from "../interiors/go-inside.ts";
 import { entranceFloors } from "../interiors/model.ts";
+import { sceneEntrances } from "../interiors/scene-entrances.ts";
+import { sceneLoot } from "../interiors/scene-loot.ts";
+import { sceneRooms } from "../interiors/scene-rooms.ts";
 import { AtlasMap, type AtlasMapProps } from "../map/AtlasMap.tsx";
 import { PIN_ZOOM, readCamera as cameraOfView } from "../map/camera.ts";
 import { isFastTravel, NO_INDOOR } from "../map/features.ts";
 import { stepPin } from "../map/selection.ts";
 import { formatNumber } from "../i18n/numbers.ts";
 import { FeatureLayer } from "../map/FeatureLayer.tsx";
-import { countFeatures, isVisible, ownSwitchFilters } from "../map/filters.ts";
+import { isVisible, ownSwitchFilters } from "../map/filters.ts";
 import { MapInteractions } from "../map/MapInteractions.tsx";
 import { zoomBy } from "../map/motion.ts";
 import { usePinArt } from "../map/pin-art.ts";
 import { monsterPinArt, monsterViewArt } from "../map/monsters.ts";
-import { NestMonsters } from "../monsters/NestMonsters.tsx";
 import { useEntityKeys } from "../seo/entity-keys.ts";
 import { releaseServerEntry } from "../seo/server-entry.ts";
 import { rememberEntityRegion } from "../seo/site-rewrite.ts";
-import { MonsterView } from "../monsters/MonsterView.tsx";
 import { OpenMonster } from "../monsters/open-monster.ts";
 import { spawnTitle, useMonsters } from "../monsters/useMonsters.ts";
-import { MonsterFilters } from "../ui/MonsterFilters.tsx";
 import { layerExtent } from "../map/region.ts";
 import { siteAtom, useRegionGuide } from "../seo/page-atoms.ts";
 import { entityKey, parseEntityPath } from "../seo/site.ts";
-import { SeoArticle } from "../seo/SeoArticle.tsx";
 import { RegionOverview } from "../map/RegionOverview.tsx";
+import { SceneControls } from "../scene/SceneControls.tsx";
+import { SceneMode } from "../scene/SceneMode.tsx";
+import { DEFAULT_VIEW } from "../scene/view.ts";
 import {
   mapMarkers,
   markersOnLevels,
@@ -130,19 +123,12 @@ import {
 } from "../quests/model.ts";
 import { fitQuest, QUEST_CLOSEST_RESOLUTION } from "../quests/quest-camera.ts";
 import { ObjectiveLayer } from "../quests/ObjectiveLayer.tsx";
-import { QuestPanel } from "../quests/QuestPanel.tsx";
-import { QuestStartCard } from "../quests/QuestStartCard.tsx";
-import { QuestTracker, TrackerTitle } from "../quests/QuestTracker.tsx";
 import { useTrackerClearance } from "./tracker-clearance.ts";
 import { MapShortcuts } from "../shortcuts/MapShortcuts.tsx";
 import { ShortcutHelp } from "../shortcuts/ShortcutHelp.tsx";
 import { ShortcutsProvider } from "../shortcuts/ShortcutsProvider.tsx";
 import { useShortcutAria, useShortcutTooltip } from "../shortcuts/useShortcutAria.ts";
-import {
-  FeatureProgressAliases,
-  progressKeyOf,
-  type ProgressAliases,
-} from "../state/feature-progress.ts";
+import { FeatureProgressAliases, progressKeyOf } from "../state/feature-progress.ts";
 import {
   collapsedFilterGroupsAtom,
   DEFAULT_FILTERS,
@@ -154,15 +140,10 @@ import {
   panelOpenAtom,
   type StoredView,
   placeNamesAtom,
+  sceneAtom,
   spoilersAtom,
 } from "../state/preferences.ts";
-import {
-  found,
-  progressOf,
-  objectiveProgressKey,
-  questProgressKey,
-  type Progress,
-} from "../state/progress-model.ts";
+import { found, objectiveProgressKey, questProgressKey } from "../state/progress-model.ts";
 import { editProgressAtom, progressAtom, progressStorageAtom } from "../state/progress-storage.ts";
 import {
   itemOf,
@@ -170,29 +151,23 @@ import {
   itemParam,
   itemsParam,
   parseRegionSearch,
+  sceneSearch,
   useHasCamera,
   useReadCamera,
+  useReadScene,
+  useSceneOn,
   useRegionCamera,
   useRegionParam,
   useRegionSearch,
 } from "../state/url.ts";
 import { PANEL_GLASS, PANEL_SCROLL } from "../ui/classes.ts";
-import { FeatureCard } from "../ui/FeatureCard.tsx";
-import { ChosenCardNote } from "../gwent/ChosenCardNote.tsx";
-import { placeKinds } from "../gwent/checklist.ts";
 import { gwentAtom } from "../gwent/gwent-data.ts";
-import { GwentChecklist } from "../gwent/GwentChecklist.tsx";
 import { OpenQuest } from "../quests/open-quest.ts";
 import { mapSelection, withoutPairedPlayers } from "../gwent/pairing.ts";
 import { usePixelRatio } from "../ui/gameUi.tsx";
-import { MapFilters } from "../ui/MapFilters.tsx";
 import { MessagePanel } from "../ui/MessagePanel.tsx";
 import { usePageTitle } from "../ui/page-title.ts";
 import { ProgressNotice } from "../ui/ProgressNotice.tsx";
-import { RegionCompletion } from "../ui/RegionCompletion.tsx";
-import { ProgressSettings } from "../ui/ProgressSettings.tsx";
-import { SaveInvite } from "../saves/SaveInvite.tsx";
-import { SaveStatusChip } from "../saves/SaveStatusChip.tsx";
 import {
   knownBestiaryAtom,
   learnedRecipesAtom,
@@ -203,29 +178,39 @@ import {
   saveKnowsOf,
 } from "../saves/save-view.ts";
 import { useOwnedLine } from "../saves/use-owned.ts";
-import { usePanelSwap } from "../ui/use-panel-swap.ts";
-import { RegionPending } from "../ui/RegionPending.tsx";
+import { cachedModule, useOptionalModule, usePanelSwap } from "../ui/use-panel-swap.ts";
+import { RegionShell } from "../ui/RegionShell.tsx";
+import { useRegionName } from "../ui/region-name.ts";
 import { RegionSwitcher } from "../ui/RegionSwitcher.tsx";
-import { SearchBox } from "../ui/SearchBox.tsx";
 import { WorldViewLink } from "../ui/WorldViewLink.tsx";
+import { loadSaveUi } from "../saves/use-save-ui.ts";
 import { Attribution } from "../ui/Attribution.tsx";
 import { useLayout } from "../ui/layout.ts";
 import { HALF, LeftPanel, MapTopRow, PanelTabs, PEEK, type PanelTab } from "../ui/MapPanels.tsx";
 import type { PanelSheetProps } from "../ui/PanelSheet.tsx";
-import { EntryDialog } from "../seo/EntryDialog.tsx";
-import { loadItemDialog, loadItemPanels, loadEntry } from "../ui/prepare.ts";
+import {
+  loadCards,
+  loadEntryDialog,
+  loadFilters,
+  loadItemView,
+  loadMonsterView,
+  loadProgressSettings,
+  loadQuestTracker,
+  loadSearchBox,
+} from "../ui/panel-loaders.ts";
+import { loadEntry, loadItemDialog, loadItemPanels, warm } from "../ui/prepare.ts";
 import { getLoadedPanelSheet, loadPanelSheet } from "../ui/panel-sheet-loader.ts";
-import { FollowPlayer } from "../saves/FollowPlayer.tsx";
 import { useCopyLink } from "../state/useCopyLink.ts";
 import { CopyLinkStatus } from "../ui/CopyLinkStatus.tsx";
-import { PlayerMarker } from "../saves/PlayerMarker.tsx";
 
-// One lazy chunk for item browsing, item sources and merchant/container details.
+// Deferred feature views: loaded only when the user opens them or arrives with their URL state.
 const LazyMonsterEntry = lazy(() => loadEntry().then((mod) => ({ default: mod.MonsterEntry })));
+const LazyEntryDialog = lazy(() => loadEntryDialog().then((mod) => ({ default: mod.EntryDialog })));
 const LazyItemDialog = lazy(() => loadItemDialog().then((mod) => ({ default: mod.ItemDialog })));
-const LazyItemSourcesPanel = lazy(() =>
-  loadItemPanels().then((mod) => ({ default: mod.ItemSourcesPanel })),
+const LazyItemSourcesView = lazy(() =>
+  loadItemView().then((mod) => ({ default: mod.ItemSourcesView })),
 );
+const itemViewModule = cachedModule(loadItemView);
 const LazyItemSetPanel = lazy(() =>
   loadItemPanels().then((mod) => ({ default: mod.ItemSetPanel })),
 );
@@ -242,6 +227,22 @@ const LazyTreasureGuardians = lazy(() =>
   loadItemPanels().then((mod) => ({ default: mod.TreasureGuardians })),
 );
 const LazyMonsterCard = lazy(() => loadItemPanels().then((mod) => ({ default: mod.MonsterCard })));
+const LazyMonsterView = lazy(() => loadMonsterView().then((mod) => ({ default: mod.MonsterView })));
+const LazyFeatureCard = lazy(() => loadCards().then((mod) => ({ default: mod.FeatureCard })));
+const LazyQuestStartCard = lazy(() => loadCards().then((mod) => ({ default: mod.QuestStartCard })));
+const LazyChosenCardNote = lazy(() => loadCards().then((mod) => ({ default: mod.ChosenCardNote })));
+const LazyNestMonsters = lazy(() => loadCards().then((mod) => ({ default: mod.NestMonsters })));
+const LazyQuestTracker = lazy(() =>
+  loadQuestTracker().then((mod) => ({ default: mod.QuestTracker })),
+);
+const LazyTrackerTitle = lazy(() =>
+  loadQuestTracker().then((mod) => ({ default: mod.TrackerTitle })),
+);
+const LazySearchBox = lazy(() => loadSearchBox().then((mod) => ({ default: mod.SearchBox })));
+const LazySaveMapLayers = lazy(() => loadSaveUi().then((mod) => ({ default: mod.SaveMapLayers })));
+const ProgressSettings = lazy(() =>
+  loadProgressSettings().then((mod) => ({ default: mod.ProgressSettings })),
+);
 const LazyPanelSheet = lazy(() => loadPanelSheet().then((Sheet) => ({ default: Sheet })));
 
 function RegionPanelSheet(props: PanelSheetProps): ReactNode {
@@ -267,15 +268,6 @@ const CLOSED_VIEW = { item: undefined, items: undefined, monster: undefined };
 const EVERY_PIN: Filters = { hiddenCategories: [], hiddenExpansions: [] };
 const withCatalogPins = memoize((features: ReadonlyArray<Feature>) =>
   memoize((pins: ReadonlyArray<Feature>) => features.concat(pins)),
-);
-const regionFeatureCounts = memoize((features: ReadonlyArray<Feature>) =>
-  memoize((filters: Filters) =>
-    memoize((progress: Progress) =>
-      memoize((aliases: ProgressAliases) =>
-        countFeatures(features, filters, (id) => progressOf(progress, progressKeyOf(aliases, id))),
-      ),
-    ),
-  ),
 );
 const isStored = (view: StoredView | undefined): boolean => view !== undefined;
 
@@ -332,17 +324,24 @@ function OverviewWithCard(
       sheetFull={props.sheetFull}
       art={props.art}
       shortcuts={props.shortcuts}
+      scene={props.scene}
     />
   );
 }
 
 // The one part of the page that follows the camera, so a pan or zoom renders the map alone; the
 // children are the page's elements, which React then skips.
-function CameraMap(props: Omit<AtlasMapProps, "camera"> & { readonly id: RegionId }): ReactNode {
-  const { id, ...rest } = props;
+function CameraMap(
+  props: Omit<AtlasMapProps, "camera" | "scene"> & {
+    readonly id: RegionId;
+    readonly hasScene: boolean;
+  },
+): ReactNode {
+  const { id, hasScene, ...rest } = props;
+  const scene = useSceneOn() && hasScene;
   const camera = useRegionCamera();
   const lastView = useAtomValue(lastViewAtom(id));
-  return <AtlasMap {...rest} camera={camera ?? lastView} />;
+  return <AtlasMap {...rest} camera={camera ?? lastView} scene={scene} />;
 }
 
 function subscribeFocus(change: () => void): () => void {
@@ -367,7 +366,7 @@ function RegionPage(): ReactNode {
   const entry = useDataAtom(entryAtom);
   const stringsResult = useDataAtom(stringsAtom(useAtomValue(activeLocaleAtom)));
   const featuresResult = useDataAtom(featuresAtom(id));
-  const index = successOf(useDataAtom(interiorsAtom(id)));
+  const interiorIndex = successOf(useDataAtom(interiorsAtom(id)));
   const questsResult = useDataAtom(questsAtom(id));
   const quests = successOf(questsResult);
   const legend = successOf(useDataAtom(legendAtom));
@@ -392,17 +391,31 @@ function RegionPage(): ReactNode {
   const viewStored = useAtomValue(lastViewAtom(id), isStored);
   const hasCamera = useHasCamera();
   const readCamera = useReadCamera();
+  const readScene = useReadScene();
   const [map, setMap] = useState<OlMap>();
   // The region the map was made for: one render can still hold the last region's map.
   const mapRegion = useRef<RegionId>(undefined);
   const searchField = useRef<HTMLInputElement>(null);
+  const wantSearchFocus = useRef(false);
+  const attachSearchField = (node: HTMLInputElement | null) => {
+    searchField.current = node;
+    if (node !== null && wantSearchFocus.current) {
+      wantSearchFocus.current = false;
+      node.focus();
+    }
+  };
   const ariaKeys = useShortcutAria();
   const shortcutTooltip = useShortcutTooltip();
+  // Keep each dialog mounted after its first use so it can restore focus on close.
   const [helpOpen, setHelpOpen] = useState(false);
-  const [progressOpen, setProgressOpen] = useState(false);
+  const [progressOpen, setProgressOpen] = useState<boolean>();
   const [helpReturnFocus, setHelpReturnFocus] = useState<HTMLElement>();
   const layout = useLayout();
   const desktop = layout === "desktop";
+  // Desktop shows SearchBox immediately; start loading it in parallel with the region manifest.
+  useEffect(() => {
+    if (desktop) warm(loadSearchBox());
+  }, [desktop]);
   const [pinStatus, setPinStatus] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [viewPanelBox, setViewPanelBox] = useState<HTMLElement | null>(null);
@@ -456,11 +469,23 @@ function RegionPage(): ReactNode {
   const { labels } = useAtomValue(regionNamesAtom(id));
   const strings = successOf(stringsResult);
   const region = successOf(result);
-  const features = successOf(featuresResult)?.features;
-  const selected =
-    features === undefined || search.sel === undefined
-      ? undefined
-      : pinsById(features).get(search.sel);
+  const listed = successOf(entry)?.regions.find((candidate) => candidate.id === id);
+  const regionFeatures = successOf(featuresResult)?.features;
+  const scene = useSceneOn() && listed?.scene !== undefined;
+  // On a direct 3D visit, download the controller while the region and its map are starting.
+  const prepareScene = scene && map === undefined;
+  useEffect(() => {
+    if (prepareScene) warm(import("../scene/controller.ts"));
+  }, [prepareScene]);
+  const { features: sites, index: linkedIndex } = scene
+    ? sceneEntrances(regionFeatures, interiorIndex)
+    : { features: regionFeatures, index: interiorIndex };
+  const index = scene && linkedIndex ? sceneRooms(linkedIndex) : linkedIndex;
+  const chosenPlan =
+    index === undefined || search.floor === undefined ? undefined : findPlan(index, search.floor);
+  // A neighbouring storey's picture is no substitute for the selected room's 3D geometry.
+  const sceneLevel = scene ? indoorAt(index, search.floor)?.level : undefined;
+  const cutaway = sceneLevel === undefined ? undefined : chosenPlan;
   const indoor = useIndoorFloor({ index, map });
   // The item view (docs/ui.md section 6.22): the item's sources from the search file, and Show on
   // map's items (section 6.25). Computed before useCatalog so herb item sources load herbs at once.
@@ -478,34 +503,69 @@ function RegionPage(): ReactNode {
     itemNames !== undefined || monsterId !== undefined || (!listSelected && itemOpen);
   const searchResult = useOptionalDataAtom(itemOpen, searchAtom);
   const searchFile = successOf(searchResult);
+  const { panel: itemView } = useOptionalModule(itemOpen, itemViewModule);
   const itemFound =
-    itemName === undefined || searchFile === undefined
+    itemName === undefined || searchFile === undefined || itemView === undefined
       ? undefined
-      : findSources(searchFile, itemName);
+      : itemView.findSources(searchFile, itemName);
   const shownSet =
-    itemNames === undefined || searchFile === undefined
+    itemNames === undefined || searchFile === undefined || itemView === undefined
       ? undefined
-      : setSources(searchFile, itemNames);
+      : itemView.setSources(searchFile, itemNames);
   // Naming saved recipes can fetch the catalogue, so wait for a crafted selection.
   const learnedNames = useAtomValue(
     listSelected && (itemFound?.crafted.length ?? 0) > 0 ? learnedRecipesAtom : noRecipesAtom,
   );
   const listedCraft =
-    listSelected && itemFound && searchFile && learnedNames
-      ? listedSources(searchFile, itemFound, (diagram) => learnedNames.has(diagram))
+    listSelected && itemFound && searchFile && learnedNames && itemView
+      ? itemView.listedSources(searchFile, itemFound, (diagram) => learnedNames.has(diagram))
       : undefined;
   const viewFound = listedCraft ?? itemFound ?? shownSet;
   const itemRegion = searchFile?.regions.indexOf(id) ?? -1;
   const herbsWanted =
     viewFound?.sources.some(({ spot }) => spot.region === itemRegion && spot._tag === "Herb") ===
     true;
-  const catalog = useCatalog(id, search.sel, strings, {
-    hasHerbs: region?.manifest.hasHerbs === true,
-    canPrefetchHerbs: map !== undefined && region?.manifest.files.herbs !== undefined,
-    // An open Herbs group shows its rows at once (docs/ui.md section 6.5).
-    herbsWanted: herbsWanted || !collapsedGroups.includes("herbs"),
-  });
-  const monsters = useMonsters(id, search.sel, strings, monsterId);
+  const catalog = useCatalog(
+    id,
+    search.sel,
+    strings,
+    {
+      hasHerbs: region?.manifest.hasHerbs === true,
+      canPrefetchHerbs: map !== undefined && region?.manifest.files.herbs !== undefined,
+      // An open Herbs group shows its rows at once (docs/ui.md section 6.5).
+      herbsWanted: herbsWanted || !collapsedGroups.includes("herbs"),
+    },
+    scene,
+  );
+  const features =
+    scene && sites && catalog.containers ? sceneLoot(sites, catalog.containers, cutaway) : sites;
+  const selected =
+    features === undefined || search.sel === undefined
+      ? undefined
+      : pinsById(features).get(search.sel);
+  const hasGwent = successOf(entry)?.gwent !== undefined;
+  const hasItems = successOf(entry)?.search !== undefined;
+  const hasBestiary = successOf(entry)?.bestiary !== undefined;
+  const guide = useRegionGuide(id);
+  const site = useAtomValue(siteAtom);
+  const leftTab: LeftTab =
+    (panelTab === "gwent" && !hasGwent) ||
+    (panelTab === "items" && !hasItems) ||
+    (panelTab === "bestiary" && !hasBestiary) ||
+    (panelTab === "guide" && guide?.body === undefined)
+      ? "filters"
+      : panelTab;
+  const raised = layout === "side" || snap !== PEEK;
+  const desktopPanelOpen = panelOpen && !viewOpen;
+  // Only the tab strip shows at peek, but cross-region list arrivals restore focus via their row.
+  const panelNeeded = desktop ? desktopPanelOpen : raised || listSelected;
+  const monsters = useMonsters(
+    id,
+    search.sel,
+    strings,
+    panelNeeded && (leftTab === "filters" || leftTab === "bestiary"),
+    monsterId,
+  );
   const spawn = monsters.spawn;
   const spawnName =
     spawn === undefined || monsters.index === undefined
@@ -581,14 +641,12 @@ function RegionPage(): ReactNode {
         });
   const itemState: ItemSourcesState =
     searchFile !== undefined
-      ? { _tag: "ready", file: searchFile, found: itemFound }
+      ? itemView === undefined
+        ? { _tag: "loading" }
+        : { _tag: "ready", file: searchFile, found: itemFound }
       : isSettledFailure(searchResult) || searchResult._tag === "Success"
         ? { _tag: "failed" }
         : { _tag: "loading" };
-  // An item the search file does not hold may still be in the catalogue (docs/ui.md 6.22).
-  const itemCatalog = useItemCatalog(
-    itemName !== undefined && searchFile !== undefined && itemFound === undefined,
-  );
   // Drops, quest loot and unplaced shops come from the loot tables (docs/ui.md 6.22).
   const itemLoot = successOf(useOptionalDataAtom(itemName !== undefined, lootAtom));
   const setState: ItemSetState =
@@ -598,9 +656,9 @@ function RegionPage(): ReactNode {
         ? { _tag: "failed" }
         : itemState;
   const itemPins =
-    viewFound === undefined
+    viewFound === undefined || itemView === undefined
       ? EMPTY_PINS
-      : regionSourcePins(
+      : itemView.regionSourcePins(
           viewFound,
           itemRegion,
           features ?? EMPTY_PINS,
@@ -661,27 +719,10 @@ function RegionPage(): ReactNode {
       setLowerOnClose(false);
     }
   }
-  const hasGwent = successOf(entry)?.gwent !== undefined;
-  // A stored Gwent tab falls back to Filters until the atlas is known to have a Gwent file.
-  const hasItems = successOf(entry)?.search !== undefined;
-  const hasBestiary = successOf(entry)?.bestiary !== undefined;
-  // The region's guide, by the address it is published at (the prerender's text, src/seo).
-  const guide = useRegionGuide(id);
-  const site = useAtomValue(siteAtom);
-  const leftTab: LeftTab =
-    (panelTab === "gwent" && !hasGwent) ||
-    (panelTab === "items" && !hasItems) ||
-    (panelTab === "bestiary" && !hasBestiary) ||
-    (panelTab === "guide" && guide?.body === undefined)
-      ? "filters"
-      : panelTab;
   const shownTab: PanelTab = cardKey !== undefined && cardFront ? "card" : leftTab;
-  const raised = layout === "side" || snap !== PEEK;
   const sheetFull = layout === "sheet" && snap !== PEEK && snap !== HALF;
-  const desktopPanelOpen = panelOpen && !viewOpen;
-  const bestiaryShown = desktop
-    ? desktopPanelOpen && leftTab === "bestiary"
-    : shownTab === "bestiary";
+  const tabsOpen = panelNeeded && (desktop || shownTab !== "card");
+  const bestiaryShown = tabsOpen && leftTab === "bestiary";
   const router = useRouter();
   // Removing focused search during commit skips React's focusout handling and retains the old map.
   useEffect(
@@ -699,8 +740,42 @@ function RegionPage(): ReactNode {
     setEntryOpener(opener);
     setSearch({ entity });
   };
+  const entryPushed = useRouterState({
+    select: ({ location }) => location.state.entryPushed === true,
+  });
+  const closeEntry = () => {
+    if (entryPushed) router.history.back();
+    else setSearch({ entity: undefined }, { replace: true });
+  };
+
+  const gwentShown = tabsOpen && leftTab === "gwent";
+  const gwentImmediate =
+    gwentShown ||
+    itemFound?.kind === "card" ||
+    search.sel?.startsWith(`${id}/GwentPlayer/`) === true ||
+    vendor !== undefined;
+  const gwentResult = useDeferredDataAtom(gwentImmediate, map !== undefined && hasGwent, gwentAtom);
+  const gwent = successOf(gwentResult);
+  const rows = useOptionalDataAtom(tabsOpen && leftTab === "items", searchAtom);
+  const {
+    current: displayedTab,
+    pending: tabPending,
+    FiltersTab,
+    SeoArticle,
+    ItemBrowser,
+    BestiaryBrowser,
+    GwentChecklist,
+    QuestPanel,
+  } = usePanelSwap(
+    leftTab,
+    tabsOpen,
+    (leftTab === "items" && rows._tag === "Initial") ||
+      (leftTab === "gwent" && gwentResult._tag === "Initial") ||
+      (leftTab === "bestiary" && monsters.index === undefined && !monsters.failed),
+  );
+  const pendingTab = displayedTab !== leftTab || tabPending ? leftTab : undefined;
   const guideText =
-    guide?.body === undefined ? undefined : (
+    guide?.body === undefined ? undefined : SeoArticle === undefined ? null : (
       <SeoArticle
         body={guide.body}
         headingLevel={2}
@@ -713,36 +788,6 @@ function RegionPage(): ReactNode {
         }}
       />
     );
-  const entryPushed = useRouterState({
-    select: ({ location }) => location.state.entryPushed === true,
-  });
-  const closeEntry = () => {
-    if (entryPushed) router.history.back();
-    else setSearch({ entity: undefined }, { replace: true });
-  };
-
-  const gwentShown = desktop ? desktopPanelOpen && leftTab === "gwent" : shownTab === "gwent";
-  const gwentImmediate =
-    gwentShown ||
-    itemFound?.kind === "card" ||
-    search.sel?.startsWith(`${id}/GwentPlayer/`) === true ||
-    vendor !== undefined;
-  const gwentResult = useDeferredDataAtom(gwentImmediate, map !== undefined && hasGwent, gwentAtom);
-  const gwent = successOf(gwentResult);
-  const tabsOpen = desktop ? desktopPanelOpen : shownTab !== "card";
-  const rows = useOptionalDataAtom(tabsOpen && leftTab === "items", searchAtom);
-  const {
-    current: displayedTab,
-    ItemBrowser,
-    BestiaryBrowser,
-  } = usePanelSwap(
-    leftTab,
-    tabsOpen,
-    (leftTab === "items" && rows._tag === "Initial") ||
-      (leftTab === "gwent" && gwentResult._tag === "Initial") ||
-      (leftTab === "bestiary" && monsters.index === undefined && !monsters.failed),
-  );
-  const pendingTab = displayedTab === leftTab ? undefined : leftTab;
   const entities = useEntityKeys(
     "bestiary",
     BestiaryBrowser !== undefined ||
@@ -839,6 +884,10 @@ function RegionPage(): ReactNode {
       { replace: true, state: { focusedObjective: undefined, ...indoor.leaving.state } },
     );
     showJournal();
+    if (QuestPanel === undefined) {
+      focusQuest.current = start;
+      return;
+    }
     // After the journal has opened and laid out its detail.
     requestAnimationFrame(() =>
       requestAnimationFrame(() =>
@@ -863,8 +912,21 @@ function RegionPage(): ReactNode {
     );
     requestAnimationFrame(() => requestAnimationFrame(() => fitQuest(map, points)));
   }, [arrival, map, quests, spoilers, index, progress]);
-  const listed = successOf(entry)?.regions.find((candidate) => candidate.id === id);
-  const name = listed === undefined ? id : regionName(listed, strings);
+  const preferScene = useAtomValue(sceneAtom);
+  // Restore only on arrival. Back, opening a house and a failed load can all leave 3D here.
+  const restoreScene = useEffectEvent(() => {
+    if (
+      preferScene &&
+      !arrival.camera &&
+      arrival.floor === undefined &&
+      readScene().tilt === undefined
+    )
+      setSearch(sceneSearch(DEFAULT_VIEW), { replace: true });
+  });
+  useEffect(() => {
+    if (listed?.scene !== undefined) restoreScene();
+  }, [listed?.scene]);
+  const name = useRegionName(id) ?? id;
   const quest = quests?.quests.find(({ id }) => id === search.quest);
   const questTitle = (shown: Quest | undefined) => {
     const raw = textOf(strings, shown?.titleStringId);
@@ -1060,11 +1122,16 @@ function RegionPage(): ReactNode {
       viewPanelBox.focus({ preventScroll: true });
   }, [viewKey, viewPanelBox]);
   useEffect(() => {
-    if (search.quest === undefined || focusQuest.current !== search.quest) return;
+    if (
+      QuestPanel === undefined ||
+      search.quest === undefined ||
+      focusQuest.current !== search.quest
+    )
+      return;
     focusQuest.current = undefined;
     if (!(document.activeElement instanceof HTMLInputElement))
       journalPanel.current?.querySelector<HTMLElement>("[data-quest-title]")?.focus();
-  }, [search.quest]);
+  }, [search.quest, QuestPanel]);
   const readyToFit = (listSelected && !selectedSet) || viewPanelBox?.isConnected;
   const fitArrivedSources = useEffectEvent((key: string) => {
     if (key === viewKey && readyToFit) fitSources();
@@ -1081,7 +1148,7 @@ function RegionPage(): ReactNode {
 
   if (region === undefined) {
     if (!isSettledFailure(result)) {
-      return <RegionPending />;
+      return <RegionShell id={id} />;
     }
     // A listed manifest that returns 404 is treated as a failed load.
     const notFound = failureOf(result)?._tag === "ManifestNotListedError";
@@ -1138,7 +1205,7 @@ function RegionPage(): ReactNode {
             : [{ ...marker, found: marked }];
         });
   // Hidden tabs stay mounted (docs/ui.md 9.2), but the Items code loads on the tab's first visit.
-  const itemsShown = desktop ? desktopPanelOpen && leftTab === "items" : shownTab === "items";
+  const itemsShown = tabsOpen && leftTab === "items";
   const filtersShown = tabsOpen && displayedTab === "filters";
   // The legend's summary counts everything drawn: pins, catalogue layers and quest marks.
   const shownPin = (pin: Feature, pinFilters: Filters) =>
@@ -1253,8 +1320,6 @@ function RegionPage(): ReactNode {
     selectedAt === undefined ? undefined : levelWords(t, selectedAt, i18n.resolvedLanguage);
   const containerPlanPlace =
     !catalog.wantsContainer || selectedPlan === undefined ? undefined : planPlaceName(selectedPlan);
-  const chosenPlan =
-    index === undefined || search.floor === undefined ? undefined : findPlan(index, search.floor);
   // What an entrance leads into, and the places the game marks inside (docs/ui.md §6.8).
   const entrance =
     selected === undefined || !floors.has(selected.id) || selectedPlan === undefined
@@ -1313,10 +1378,10 @@ function RegionPage(): ReactNode {
       zoomBy(map.getView(), delta);
   };
   const focusSearch = () => {
-    if (desktop || searchOpen) searchField.current?.focus();
+    if (searchField.current !== null) searchField.current.focus();
     else {
-      setSearchOpen(true);
-      requestAnimationFrame(() => searchField.current?.focus());
+      wantSearchFocus.current = true;
+      if (!desktop) setSearchOpen(true);
     }
   };
   const toggleQuests = () => {
@@ -1527,48 +1592,51 @@ function RegionPage(): ReactNode {
     else if (layout === "sheet" && snap !== PEEK) close = () => moveSheet(PEEK);
   }
 
-  const searchBox = (
-    <SearchBox
-      region={id}
-      onItem={(name) => openItem(name, "search")}
-      onMonster={(entry) => openMonster(entry, true)}
-      ref={searchField}
-      keyShortcuts={ariaKeys(["search", "searchPalette"])}
-      onChosen={() => {
-        if (!desktop) setSearchOpen(false);
-      }}
-      onChoose={(target) => {
-        if (target.kind === "quest") {
-          openQuest(target.quest.id);
-          return;
-        }
-        if (target.kind === "region") return;
-        const { spot } = target;
-        if (spot._tag === "Herb") {
-          const point = catalog.selectHerb(spot.item);
-          if (point !== undefined) {
-            const { floorId, ...place } = point;
-            if (floorId === undefined) selectPin(place);
-            else indoor.goInside(floorId, place.id);
-          } else if (spot.floor !== undefined) {
-            indoor.goInside(spot.floor, spot.sel);
-          } else {
-            setSearch({ sel: spot.sel });
-          }
-          return;
-        }
-        const feature = pinById(spot.sel);
-        // An entrance or an indoor place goes inside, as a press on its pin does.
-        const inner =
-          feature === undefined ? undefined : (floors.get(feature.id) ?? feature.floorId);
-        if (feature !== undefined && inner !== undefined) indoor.goInside(inner, feature.id);
-        else if (feature !== undefined) selectPin(feature);
-        else setSearch({ sel: spot.sel });
-      }}
-    />
-  );
+  const searchBox =
+    desktop || searchOpen ? (
+      <Suspense fallback={<div className="h-12.5 w3-frame-input w3-sel-map" />}>
+        <LazySearchBox
+          region={id}
+          onItem={(name) => openItem(name, "search")}
+          onMonster={(entry) => openMonster(entry, true)}
+          ref={attachSearchField}
+          keyShortcuts={ariaKeys(["search", "searchPalette"])}
+          onChosen={() => {
+            if (!desktop) setSearchOpen(false);
+          }}
+          onChoose={(target) => {
+            if (target.kind === "quest") {
+              openQuest(target.quest.id);
+              return;
+            }
+            if (target.kind === "region") return;
+            const { spot } = target;
+            if (spot._tag === "Herb") {
+              const point = catalog.selectHerb(spot.item);
+              if (point !== undefined) {
+                const { floorId, ...place } = point;
+                if (floorId === undefined) selectPin(place);
+                else indoor.goInside(floorId, place.id);
+              } else if (spot.floor !== undefined) {
+                indoor.goInside(spot.floor, spot.sel);
+              } else {
+                setSearch({ sel: spot.sel });
+              }
+              return;
+            }
+            const feature = pinById(spot.sel);
+            // An entrance or an indoor place goes inside, as a press on its pin does.
+            const inner =
+              feature === undefined ? undefined : (floors.get(feature.id) ?? feature.floorId);
+            if (feature !== undefined && inner !== undefined) indoor.goInside(inner, feature.id);
+            else if (feature !== undefined) selectPin(feature);
+            else setSearch({ sel: spot.sel });
+          }}
+        />
+      </Suspense>
+    ) : null;
   const journal =
-    quests === undefined ? null : (
+    quests === undefined || QuestPanel === undefined ? null : (
       <QuestPanel
         quests={quests}
         strings={strings}
@@ -1591,15 +1659,17 @@ function RegionPage(): ReactNode {
       />
     );
   const tracker = tracking ? (
-    <QuestTracker
-      quest={quest}
-      strings={strings}
-      interiors={interiors}
-      revealed={revealed}
-      highlighted={historyState?.focusedObjective}
-      onFocus={focusObjective}
-      onShowAll={viewOpen ? toggleQuests : showJournal}
-    />
+    <Suspense fallback={null}>
+      <LazyQuestTracker
+        quest={quest}
+        strings={strings}
+        interiors={interiors}
+        revealed={revealed}
+        highlighted={historyState?.focusedObjective}
+        onFocus={focusObjective}
+        onShowAll={viewOpen ? toggleQuests : showJournal}
+      />
+    </Suspense>
   ) : null;
   const questFailure = questLoadFailed ? (
     <div className="pointer-events-auto">
@@ -1612,61 +1682,50 @@ function RegionPage(): ReactNode {
       </MessagePanel>
     </div>
   ) : null;
-  // The chip while a save source exists, else the invitation to link one; both open Your
-  // progress, which has no button of its own (docs/ui.md 6.24).
-  const saveRow = (
-    <>
-      <SaveStatusChip onOpenSettings={() => setProgressOpen(true)} />
-      <SaveInvite onOpenSettings={() => setProgressOpen(true)} />
-      <ProgressSettings
-        atlas={successOf(entry)}
-        open={progressOpen}
-        onOpenChange={setProgressOpen}
-      />
-    </>
-  );
   // Mount the legend rows in the map-ready transition, after OpenLayers sizes its target.
-  const filterPanel = (
-    <WithShownLevels>
-      {(shown) => (
-        <MapFilters
-          legend={legend}
-          strings={strings}
-          counts={regionFeatureCounts(features ?? EMPTY_PINS)(filters)(progress)(
-            catalog.progressAliases,
-          )}
-          art={art}
-          quests={quests}
-          status={saveRow}
-          catalog={catalog.filterState}
-          monsters={<MonsterFilters monsters={monsters} strings={strings} />}
-          summary={<RegionCompletion region={id} legend={legend} strings={strings} />}
-          onResetCatalog={catalog.reset}
-          onHideCatalog={catalog.hide}
-          {...(filtersShown ? { drawn: drawnOn(shown) } : {})}
-        />
-      )}
-    </WithShownLevels>
-  );
+  const filterPanel =
+    FiltersTab === undefined ? null : (
+      <FiltersTab
+        region={id}
+        features={features ?? EMPTY_PINS}
+        filters={filters}
+        progress={progress}
+        progressAliases={catalog.progressAliases}
+        legend={legend}
+        strings={strings}
+        art={art}
+        quests={quests}
+        catalog={catalog.filterState}
+        monsters={monsters}
+        onResetCatalog={catalog.reset}
+        onHideCatalog={catalog.hide}
+        onOpenProgress={() => setProgressOpen(true)}
+        {...(filtersShown ? { drawnFor: drawnOn } : {})}
+      />
+    );
   const chosenCard =
     listSelected && !selectedSet && gwent?.cards.some((card) => card.nameStringId === itemName)
       ? itemName
       : undefined;
-  const checklist = (
-    <GwentChecklist
-      gwent={gwent}
-      failed={isSettledFailure(gwentResult)}
-      strings={strings}
-      chosen={chosenCard}
-      onMissing={gwentShown ? clearListed : undefined}
-      // Selected in place, as an Items row is: the tab stays and the map shows its places (6.23).
-      onChoose={(name) => openItem(name, "list")}
-    />
-  );
-  const cardKinds = placeKinds(itemFound, search.sel, gwent);
-  const setGiven = givenAt(listedCraft ?? shownSet, search.sel).filter(
-    (thing) => !selectedSet || listedCraft !== undefined || thing.name === itemName,
-  );
+  const checklist =
+    GwentChecklist === undefined ? null : (
+      <GwentChecklist
+        gwent={gwent}
+        failed={isSettledFailure(gwentResult)}
+        strings={strings}
+        chosen={chosenCard}
+        onMissing={gwentShown ? clearListed : undefined}
+        // Selected in place, as an Items row is: the tab stays and the map shows its places (6.23).
+        onChoose={(name) => openItem(name, "list")}
+      />
+    );
+  const cardKinds = itemView === undefined ? [] : itemView.placeKinds(itemFound, search.sel, gwent);
+  const setGiven =
+    itemView === undefined
+      ? []
+      : itemView
+          .givenAt(listedCraft ?? shownSet, search.sel)
+          .filter((thing) => !selectedSet || listedCraft !== undefined || thing.name === itemName);
   const browser = (shown: boolean) =>
     ItemBrowser === undefined ? (
       shown ? (
@@ -1731,23 +1790,25 @@ function RegionPage(): ReactNode {
   const sourcePanel = (className: string) =>
     monsterId !== undefined ? (
       <OpenQuest value={questOpener}>
-        <MonsterView
-          key={monsterId}
-          ref={setViewPanelBox}
-          id={monsterId}
-          index={monsters.index}
-          failed={monsters.failed}
-          region={id}
-          regions={successOf(entry)?.regions ?? []}
-          strings={strings}
-          localLevel={monsters.viewLevel}
-          onEntry={openEntry}
-          onFit={monsterPins.length === 0 ? undefined : fitSources}
-          onCopy={(opener) => copyLink.copy({ monster: monsterId }, opener)}
-          onClose={clearView}
-          embedded={layout === "side"}
-          className={className}
-        />
+        <Suspense fallback={loadingItem}>
+          <LazyMonsterView
+            key={monsterId}
+            ref={setViewPanelBox}
+            id={monsterId}
+            index={monsters.index}
+            failed={monsters.failed}
+            region={id}
+            regions={successOf(entry)?.regions ?? []}
+            strings={strings}
+            localLevel={monsters.viewLevel}
+            onEntry={openEntry}
+            onFit={monsterPins.length === 0 ? undefined : fitSources}
+            onCopy={(opener) => copyLink.copy({ monster: monsterId }, opener)}
+            onClose={clearView}
+            embedded={layout === "side"}
+            className={className}
+          />
+        </Suspense>
       </OpenQuest>
     ) : itemNames !== undefined ? (
       <Suspense fallback={loadingItem}>
@@ -1774,7 +1835,7 @@ function RegionPage(): ReactNode {
     ) : itemName === undefined || listSelected ? null : (
       <OpenQuest value={questOpener}>
         <Suspense fallback={loadingItem}>
-          <LazyItemSourcesPanel
+          <LazyItemSourcesView
             embedded={layout === "side"}
             ref={setViewPanelBox}
             name={itemName}
@@ -1782,7 +1843,12 @@ function RegionPage(): ReactNode {
             region={id}
             regions={successOf(entry)?.regions ?? []}
             strings={strings}
-            catalog={itemCatalog}
+            needCatalog={
+              itemName !== undefined &&
+              searchFile !== undefined &&
+              itemView !== undefined &&
+              itemFound === undefined
+            }
             loot={itemLoot}
             onFit={itemPins.length === 0 ? undefined : fitSources}
             onOpenItem={(name) => openItem(name)}
@@ -1830,10 +1896,12 @@ function RegionPage(): ReactNode {
           </Suspense>
         )}
         {cardKinds.length === 0 || itemName === undefined ? null : (
-          <ChosenCardNote
-            kinds={cardKinds}
-            card={namedItemText(strings, itemName) ?? t("items.unnamed")}
-          />
+          <Suspense fallback={null}>
+            <LazyChosenCardNote
+              kinds={cardKinds}
+              card={namedItemText(strings, itemName) ?? t("items.unnamed")}
+            />
+          </Suspense>
         )}
         {!hasDetails ? null : (
           <div data-details className="mt-4 grid gap-w3-block px-3.5 text-w3-body w3-type-counter">
@@ -1886,77 +1954,86 @@ function RegionPage(): ReactNode {
           onShowAll={openMonster}
         />
       </Suspense>
-    ) : (
-      <NestMonsters
-        spawns={nestSpawns}
-        index={monsters.index}
-        strings={strings}
-        onSelect={(linked) => selectPin(linked)}
-      />
+    ) : nestSpawns.length === 0 ? null : (
+      <Suspense fallback={null}>
+        <LazyNestMonsters
+          spawns={nestSpawns}
+          index={monsters.index}
+          strings={strings}
+          onSelect={(linked) => selectPin(linked)}
+        />
+      </Suspense>
     );
   const featureCard =
     selectedLabel === undefined && !pinPending ? null : (
       <OpenQuest value={questOpener}>
-        <WithShownLevels>
-          {(shown) => (
-            <FeatureCard
-              title={title ?? selectedLabel ?? t("feature.card")}
-              level={
-                selectedLevel === undefined || containerPlanPlace === undefined
-                  ? selectedLevel
-                  : t("interior.levelAtPlan", {
-                      level: selectedLevel,
-                      plan: t("interior.planNear", { place: containerPlanPlace }),
-                    })
-              }
-              levelNote={selectedAt?.unpictured === true ? t("interior.unpictured") : undefined}
-              feature={selected === undefined ? undefined : { pin: selected, region: id }}
-              entrance={entrance}
-              floating={desktop}
-              onSelectPlace={(place) =>
-                setSearch({ sel: place }, { replace: true, state: { focusedObjective: undefined } })
-              }
-              merchant={vendor === undefined ? undefined : { id: vendor.id, region: id }}
-              guideTitle={guideTitle}
-              progressKey={selectedKey}
-              progressShortcut={shortcutKey === selectedKey ? progressShortcut : undefined}
-              details={
-                <>
-                  {pinPending ? (
-                    <p role="status" className="w3-wait p-w3-inset text-w3-body w3-type-counter">
-                      {t("loading")}
-                    </p>
-                  ) : null}
-                  {otherDetails}
-                  {monsterDetails}
-                </>
-              }
-              onGoInside={
-                selectedFloor === undefined || insideOn(shown)
-                  ? undefined
-                  : () => goInsideSelected(selectedFloor)
-              }
-              onCopyLink={(opener) => copyLink.copy({ sel: search.sel, floor: pinFloor }, opener)}
-              onClose={clearSelection}
-            />
-          )}
-        </WithShownLevels>
+        <Suspense fallback={null}>
+          <WithShownLevels>
+            {(shown) => (
+              <LazyFeatureCard
+                title={title ?? selectedLabel ?? t("feature.card")}
+                level={
+                  selectedLevel === undefined || containerPlanPlace === undefined
+                    ? selectedLevel
+                    : t("interior.levelAtPlan", {
+                        level: selectedLevel,
+                        plan: t("interior.planNear", { place: containerPlanPlace }),
+                      })
+                }
+                levelNote={selectedAt?.unpictured === true ? t("interior.unpictured") : undefined}
+                feature={selected === undefined ? undefined : { pin: selected, region: id }}
+                entrance={entrance}
+                floating={desktop}
+                onSelectPlace={(place) =>
+                  setSearch(
+                    { sel: place },
+                    { replace: true, state: { focusedObjective: undefined } },
+                  )
+                }
+                merchant={vendor === undefined ? undefined : { id: vendor.id, region: id }}
+                guideTitle={guideTitle}
+                progressKey={selectedKey}
+                progressShortcut={shortcutKey === selectedKey ? progressShortcut : undefined}
+                details={
+                  <>
+                    {pinPending ? (
+                      <p role="status" className="w3-wait p-w3-inset text-w3-body w3-type-counter">
+                        {t("loading")}
+                      </p>
+                    ) : null}
+                    {otherDetails}
+                    {monsterDetails}
+                  </>
+                }
+                onGoInside={
+                  selectedFloor === undefined || insideOn(shown)
+                    ? undefined
+                    : () => goInsideSelected(selectedFloor)
+                }
+                onCopyLink={(opener) => copyLink.copy({ sel: search.sel, floor: pinFloor }, opener)}
+                onClose={clearSelection}
+              />
+            )}
+          </WithShownLevels>
+        </Suspense>
       </OpenQuest>
     );
   const startCard =
     startQuest === undefined || quests === undefined ? null : (
-      <QuestStartCard
-        embedded={!desktop}
-        quest={startQuest}
-        index={quests}
-        strings={strings}
-        progressShortcut={shortcutKey === startKey ? progressShortcut : undefined}
-        onOpen={() => openQuest(startQuest.id)}
-        onClose={clearSelection}
-        onCopyLink={(opener) =>
-          copyLink.copy({ start: search.start, floor: startMarker?.floorId }, opener)
-        }
-      />
+      <Suspense fallback={null}>
+        <LazyQuestStartCard
+          embedded={!desktop}
+          quest={startQuest}
+          index={quests}
+          strings={strings}
+          progressShortcut={shortcutKey === startKey ? progressShortcut : undefined}
+          onOpen={() => openQuest(startQuest.id)}
+          onClose={clearSelection}
+          onCopyLink={(opener) =>
+            copyLink.copy({ start: search.start, floor: startMarker?.floorId }, opener)
+          }
+        />
+      </Suspense>
     );
 
   const desktopTop = (
@@ -1990,7 +2067,11 @@ function RegionPage(): ReactNode {
           data-map-cover="right"
           className={`${PART} ${TRACKER_WIDTH} flex min-w-0 flex-col items-end gap-2.5 lg:pointer-events-none lg:top-2.5 lg:right-w3-journal-right lg:max-h-[calc(100dvh-var(--spacing-w3-journal-bottom)-var(--spacing-w3-edge-gutter))] lg:*:pointer-events-auto`}
         >
-          {tracker === null ? null : <TrackerTitle title={t("quests.heading")} />}
+          {tracker === null ? null : (
+            <Suspense fallback={null}>
+              <LazyTrackerTitle title={t("quests.heading")} />
+            </Suspense>
+          )}
           {tracker}
           {questFailure}
         </div>
@@ -2105,7 +2186,12 @@ function RegionPage(): ReactNode {
       searchOpen={searchOpen}
       onSearchOpenChange={(open) => {
         setSearchOpen(open);
-        if (open) requestAnimationFrame(() => searchField.current?.focus());
+        if (open) {
+          if (searchField.current !== null) searchField.current.focus();
+          else wantSearchFocus.current = true;
+        } else {
+          wantSearchFocus.current = false;
+        }
       }}
       start={
         <>
@@ -2158,7 +2244,7 @@ function RegionPage(): ReactNode {
         </div>
       }
       gwent={hasGwent ? checklist : undefined}
-      items={hasItems ? browser(shownTab === "items") : undefined}
+      items={hasItems ? browser(itemsShown) : undefined}
       bestiary={hasBestiary ? bestiary : undefined}
       guide={guideText}
     />
@@ -2231,6 +2317,15 @@ function RegionPage(): ReactNode {
         {pinStatus}
       </span>
       <CopyLinkStatus state={copyLink.state} onDismiss={copyLink.dismiss} />
+      {progressOpen === undefined ? null : (
+        <Suspense fallback={null}>
+          <ProgressSettings
+            atlas={successOf(entry)}
+            open={progressOpen}
+            onOpenChange={setProgressOpen}
+          />
+        </Suspense>
+      )}
       <TrackerClearance trackerAtom={trackerBoxAtom} cardAtom={cardBoxAtom} desktop={desktop} />
       <RegionMapShortcuts
         map={map}
@@ -2262,6 +2357,7 @@ function RegionPage(): ReactNode {
       <div className={MAP_BOX}>
         <CameraMap
           id={id}
+          hasScene={listed?.scene !== undefined}
           region={region}
           onMapReady={(ready) => {
             mapRegion.current = id;
@@ -2378,8 +2474,11 @@ function RegionPage(): ReactNode {
               focused={focusedRow?.ids}
             />
           )}
-          <PlayerMarker region={id} />
-          <FollowPlayer region={id} selected={search.sel} />
+          {activeSave?.player === undefined ? null : (
+            <Suspense fallback={null}>
+              <LazySaveMapLayers region={id} selected={search.sel} />
+            </Suspense>
+          )}
           <MapInteractions
             floorOf={(feature) => floors.get(feature)}
             onSelect={(id) => {
@@ -2404,12 +2503,35 @@ function RegionPage(): ReactNode {
               if (selectedFloor !== undefined) goInsideSelected(selectedFloor);
             }}
           />
+          {listed?.scene === undefined ? null : (
+            <SceneMode
+              key={id}
+              url={atlasUrl(listed.scene)}
+              baseUrl={region.baseUrl}
+              plan={cutaway}
+              level={sceneLevel ?? 0}
+              entrance={
+                cutaway?.entrances.find(
+                  (entry) => entry.level === sceneLevel && entry.featureId === search.sel,
+                )?.featureId
+              }
+              leave={() =>
+                setSearch(
+                  { floor: undefined, sel: undefined, start: undefined },
+                  {
+                    state: { hiddenFloor: search.floor, floorBy: undefined, startFloor: undefined },
+                  },
+                )
+              }
+            />
+          )}
           {/* Below 64 rem the card sits in the panels, which the overview stays clear of anyway. */}
           <OverviewWithCard
             region={region}
             cardAtom={cardBoxAtom}
             art={art}
             shortcuts={helpButton}
+            scene={listed?.scene === undefined ? null : <SceneControls />}
             desktop={desktop}
             sheetFull={sheetFull}
             zoomKeys={{ in: ariaKeys(["zoomIn"]), out: ariaKeys(["zoomOut"]) }}
@@ -2418,6 +2540,7 @@ function RegionPage(): ReactNode {
               copyLink.copy(
                 {
                   ...(map === undefined ? readCamera() : cameraOfView(map.getView())),
+                  ...readScene(),
                   floor:
                     map !== undefined && chosenPlan !== undefined && planInView(map, chosenPlan)
                       ? search.floor
@@ -2443,7 +2566,7 @@ function RegionPage(): ReactNode {
         {search.entity === undefined || map === undefined ? null : (
           <Suspense fallback={null}>
             <OpenQuest value={questOpener}>
-              <EntryDialog
+              <LazyEntryDialog
                 Item={LazyItemDialog}
                 Entry={LazyMonsterEntry}
                 key={search.entity}
@@ -2482,6 +2605,10 @@ function RegionPage(): ReactNode {
       </OpenItem>
     </FeatureProgressAliases>
   );
+}
+
+export function preloadOpenPanels(): Promise<unknown> {
+  return loadFilters();
 }
 
 // Hotkeys load with this route. The home page has none, so the library stays out of the entry.

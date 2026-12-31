@@ -49,21 +49,21 @@ export const NAME_SCENE = "atlas:name-scene";
 const TRAVEL_SLICE = 24;
 
 // docs/ui.md section 7.6.
-const MAX_RESOLUTION = 1;
+export const MAX_RESOLUTION = 1;
 // Octaves an animated zoom moves before the names are placed again (docs/ui.md section 7.6).
 const NAME_STEP = 0.5;
 const SAME_BUILDING_METRES = 16;
 const SAME_DESTINATION_METRES = 500;
 // The default side first, so a name with room stays where it always was (docs/ui.md section 7.6).
-const SIDES: ReadonlyArray<LabelSide> = ["below", "right", "left", "above"];
+export const SIDES: ReadonlyArray<LabelSide> = ["below", "right", "left", "above"];
 
-interface Place {
+export interface Place {
   readonly feature: Feature;
   readonly text: string;
   readonly active: boolean;
 }
 
-function priority({ feature }: { readonly feature: Feature }): number {
+export function priority({ feature }: { readonly feature: Feature }): number {
   switch (feature.pinType) {
     case "RoadSign":
       return 0;
@@ -90,7 +90,7 @@ const rankOrder =
 const order = (place: Place | undefined): number =>
   place === undefined ? 5 : place.active ? -1 : priority(place);
 
-const eligible = (place: Place, close: boolean) =>
+export const eligible = (place: Place, close: boolean) =>
   close || place.active || isFastTravel(place.feature.pinType);
 
 function sameSpot(one: Feature, other: Feature): boolean {
@@ -166,6 +166,7 @@ export interface NameScene {
   readonly under: VectorLayer<VectorSource>;
   readonly over: VectorLayer<VectorSource>;
   readonly lit: VectorLayer<VectorSource>;
+  readonly panels: () => ReadonlyArray<RestingBox>;
   readonly frame: (frameState: FrameState | null | undefined) => void;
   readonly revision: () => number;
   readonly ready: (resolution: number) => boolean;
@@ -179,9 +180,7 @@ export interface PlaceLabels {
   readonly dispose: () => void;
 }
 
-// Ordinary names sit under the pins, fast-travel names between the pins and the quest marks, and a
-// hovered or selected name over the marks (docs/ui.md section 7.6).
-export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
+export function createNameMatcher() {
   const nameKeyCache = new Map<string, string>();
 
   function nameKey(name: string): string {
@@ -217,6 +216,13 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     }
     return suppressed;
   }
+  return { nameKey, duplicateNames, clear: () => nameKeyCache.clear() };
+}
+
+// Ordinary names sit under the pins, fast-travel names between the pins and the quest marks, and a
+// hovered or selected name over the marks (docs/ui.md section 7.6).
+export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
+  const { nameKey, duplicateNames, clear } = createNameMatcher();
 
   const maybeSource = pins.getSource();
   if (maybeSource === null) throw new Error("a pin layer without a source");
@@ -901,6 +907,17 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     under,
     over,
     lit,
+    panels: () => {
+      const map = over.getMapInternal();
+      const target = map?.getTargetElement();
+      if (!map || !group.getVisible() || !(target instanceof HTMLElement)) return [];
+      watch(map);
+      if (coversDirty) {
+        cover = { ...cover, boxes: coverBoxes(target) };
+        coversDirty = false;
+      }
+      return cover.boxes;
+    },
     frame: watchFrame,
     revision: () =>
       under.getRevision() +
@@ -923,7 +940,7 @@ export function createPlaceLabels(pins: VectorLayer<Cluster>): PlaceLabels {
     restyle,
     dispose: () => {
       watched?.stop();
-      nameKeyCache.clear();
+      clear();
     },
   };
 }
