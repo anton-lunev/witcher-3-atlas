@@ -149,11 +149,11 @@ try {
   const { elevations, rgb, materials } = sampleTiles(game, region, config.groundCover);
   const roads = new Uint8Array(readFileSync(folder + "road-mask.bin"));
   if (roads.length !== 2048 ** 2) throw Error("Invalid road layer");
-  await config.refine?.({ game, region, elevations, rgb, roads });
-  const base = sharp(rgb, { raw: { width: 4096, height: 4096, channels: 3 } });
   const inventory = existsSync(folder + "inventory.json")
     ? JSON.parse(readFileSync(folder + "inventory.json", "utf8"))
     : [];
+  await config.refine?.({ game, region, elevations, rgb, roads, inventory });
+  const base = sharp(rgb, { raw: { width: 4096, height: 4096, channels: 3 } });
   const [blurred, cover] = await Promise.all([
     base.clone().blur(0.7).raw().toBuffer(),
     base.clone().resize(512).greyscale().raw().toBuffer(),

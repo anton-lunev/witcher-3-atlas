@@ -194,8 +194,9 @@ try {
   const base = (p) => p.split("/").at(-1).slice(0, -4);
   const priority =
     /flag|cloth|tent|rag_wawing|roof|tile_floor_castle|road_signs|board|brick|plaster|plain_wood|old_village_bridge|poor_wood|village_wood|ground_sand|grass_mossy|wood_ends|rock_cliff|place_of_power|wall|stone|hay_|burned_wood|thatch|tawern/;
-  const chosen = sorted.filter((p) => !p.startsWith("@") && priority.test(p));
-  if (sorted.length > 513) throw Error("More than two sheets of 256 layers");
+  const chosen = sorted.filter(
+    (p) => !p.startsWith("@") && (priority.test(p) || p.includes("/quercus_deform/")),
+  );
   const materialIndex = new Map(),
     images = [],
     extras = [];
@@ -205,6 +206,7 @@ try {
       0,
       Math.min(256, Math.max(sorted.length - 257, Math.min(192, Math.ceil(sorted.length * 0.53)))),
     );
+  const pages = smallPropPages(sorted, diffusePaths, shapes);
   for (const path of sorted) {
     if (flats[path]) {
       const water = await sharp({
@@ -251,6 +253,20 @@ try {
     config.material?.(path, pixels, w, h);
     const big = base(path) === "village_thatched_roof_old_alpha";
     const size = big ? 1024 : diffusePaths.includes(path) ? 256 : 128;
+    const cell = pages.get(path);
+    if (cell) {
+      cell.page[cell.index] = {
+        input: await sharp(pixels, { raw: { width: w, height: h, channels: 4 } })
+          .removeAlpha()
+          .resize(56, 56, { fit: "fill" })
+          .extend({ top: 4, bottom: 4, left: 4, right: 4, extendWith: "copy" })
+          .png()
+          .toBuffer(),
+        left: cell.left,
+        top: cell.top,
+      };
+      continue;
+    }
     // A material can use alpha for gloss on one mesh and holes on another.
     const source = () => sharp(pixels, { raw: { width: w, height: h, channels: 4 } });
     const resize = (image) => image.resize(size, size, { fit: "fill" });
@@ -292,6 +308,17 @@ try {
       images.push(data.toString("base64"));
       materialIndex.set(path, 4096 + images.length - 1);
     }
+  }
+  for (const { key, page, index } of pages.values()) {
+    if (index !== 0) continue;
+    const data = await sharp({
+      create: { width: 128, height: 128, channels: 3, background: "#000" },
+    })
+      .composite(page)
+      .webp({ quality: 82 })
+      .toBuffer();
+    materialIndex.set(key, 8192 + extras.length);
+    extras.push(data.toString("base64"));
   }
   if (images.length > 256 || extras.length > 256) throw Error("Material index overflow");
 
@@ -360,6 +387,36 @@ try {
   cloth.close();
   await browser?.close();
   g.close();
+}
+
+// Four tiny, opaque props can share one layer if none wraps its UVs. Gutter texels protect lower mips.
+function smallPropPages(sorted, diffusePaths, shapes) {
+  const cells = new Map();
+  const count = Math.ceil((sorted.length - 513) / 3);
+  if (count <= 0) return cells;
+  const eligible = new Set(sorted.filter((p) => !p.startsWith("@") && !diffusePaths.includes(p)));
+  for (const { tier, points } of shapes)
+    for (const [, , , u, v, path, masked] of points)
+      if (tier !== 2 || masked || u < 0 || u > 1024 || v < 0 || v > 1024) eligible.delete(path);
+  const paths = [...eligible].reverse();
+  if (paths.length < count * 4) throw Error("More than two sheets of 256 layers");
+  for (let i = 0; i < count; i++) {
+    const group = paths.slice(i * 4, i * 4 + 4);
+    const key = group.join("|");
+    const page = [];
+    group.forEach((path, index) =>
+      cells.set(path, { key, page, index, left: (index % 2) * 64, top: (index >> 1) * 64 }),
+    );
+  }
+  for (const { points } of shapes)
+    for (const p of points) {
+      const cell = cells.get(p[5]);
+      if (!cell) continue;
+      p[3] = (cell.left + 4) * 8 + Math.round((p[3] * 56) / 128);
+      p[4] = (cell.top + 4) * 8 + Math.round((p[4] * 56) / 128);
+      p[5] = cell.key;
+    }
+  return cells;
 }
 
 // Keep the most-used tint for every texture and spend remaining layers on the largest colour errors.

@@ -214,6 +214,7 @@ export function reader(g, cloth, patches, slicesOf, notes, config) {
     if (
       !config.keepSmallParts &&
       size < 0.65 &&
+      !instances.some((item) => config.keepSmallPart?.(item)) &&
       !/board_adv|beehive|plank|support|beam|pillar|stair|shutter|window|post|wall|rope|bucket/.test(
         name,
       )
@@ -322,7 +323,7 @@ export function reader(g, cloth, patches, slicesOf, notes, config) {
       cd,
       buf,
       size,
-      important || /windmill|_door|shutter|board_adv/.test(name),
+      important || config.fullDetail?.(name) || /windmill|_door|shutter|board_adv/.test(name),
       structural || /platform|_support|_beam|pillar|stair|wall|bridge/.test(name),
     );
     const level = options[detail];

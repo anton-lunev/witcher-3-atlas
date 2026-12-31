@@ -2,12 +2,17 @@ import { writeFileSync } from "node:fs";
 import { readResource } from "../../extract/cr2w.ts";
 import { fnv1a64 } from "../../extract/textures.ts";
 import { sector } from "../placements.mjs";
+import { BALD_MOUNTAIN_OAK } from "../plants.mjs";
+import { relief } from "./skellige/ground.mjs";
 import { slopes } from "./velen-novigrad/ground.mjs";
 import { waterGrid } from "./velen-novigrad/water.mjs";
 export { readPlant, material } from "./white-orchard.mjs";
 export { atmosphere } from "./velen-novigrad/air.mjs";
 export { groundCover, paint } from "./velen-novigrad/ground.mjs";
 export { canopyFilter, plants } from "./velen-novigrad/plants.mjs";
+
+export const landmarkTree = (path) => path === BALD_MOUNTAIN_OAK;
+export const fullDetail = (name) => name.startsWith("lessun_root_");
 
 // Placement rules for Velen and Novigrad.
 let game, world, heights;
@@ -69,17 +74,42 @@ export function addPlacements(groups) {
 
 const nearMouth = (m) => mouths.some(([x, y]) => (m[9] - x) ** 2 + (m[10] - y) ** 2 <= 18 ** 2);
 
+const mountain = "nml_surface/q111_imlerith/";
+const arena = mountain + "corrupted_tree_arena/arena_deco.w2l";
+const shrine = new Set([
+  mountain + "physics.w2l",
+  mountain + "pagan_shrine/blockout.w2l",
+  mountain + "bg_orgy/fx_outside.w2l",
+]);
+const offering = ({ file, name, m }) =>
+  shrine.has(file) && m[11] > 70 && /^(?:candle_|wax_pile$|stick_medium$)/.test(name);
+
+export const keepSmallPart = offering;
+
 export function keep({ name, file, m }) {
+  // The summit uses cave root meshes outdoors. The same meshes also line tunnels below it.
+  if (file === arena && name.startsWith("cave_roots_")) return true;
+  if (offering({ name, file, m })) return true;
   if (file.endsWith("/lynx_dungeon_entrance.w2l")) return !name.includes("proxy");
   if (file.endsWith("/griffon_dungeon_entrance.w2l") && name.startsWith("rock_cliff_")) return true;
   if (!mouthShell.test(name)) return false;
   return nearMouth(m);
 }
 
-// The first dry rock slice is shared across ceilings and alcoves.
+// These brick slices are identical to standalone textures already on the sheet.
+const brick = {
+  "red_brick.texarray#1": "red_brick",
+  "red_brick.texarray#2": "poor_red_brick",
+  "red_brick.texarray#3": "destroyed_red_brick",
+  "dark_messy_brick.texarray#0": "dark_messy_brick",
+  "dark_messy_brick.texarray#1": "dark_messy_brick_broken",
+};
+
 export function slice(surface, green, slices) {
   if (surface.endsWith("/cave_cailing.texarray")) return surface + "#0";
-  return surface + "#" + Math.min(slices() - 1, Math.round(green / 16));
+  const key = surface + "#" + Math.min(slices() - 1, Math.round(green / 16));
+  const shared = brick[key.slice(key.lastIndexOf("/") + 1)];
+  return shared ? "environment/textures_tileable/brick/" + shared + ".xbm" : key;
 }
 
 // The lowest ground around a placement, so an object in a slope or a cliff face stays.
@@ -128,9 +158,16 @@ const UNDERGROUND = /\/(?:sewers|cellar|basement|crypt|kaer_morhen_interior)\//;
 
 // Landmarks, then the bodies of buildings and ships, so no storey goes missing.
 // Loose detail follows, ranked by the surface it shows per KiB it costs.
-// Reserve 280 KiB for shared passage meshes and their placements without evicting city detail.
-export const geometryMiB = 66 + 280 / 1024;
+// Reserve room for passages, the full oak and the ritual site without evicting city detail.
+export const geometryMiB = 66 + (280 + 615 + 159) / 1024;
 export function priority(path, items) {
+  if (
+    /^(?:cave_roots_|witches_ear_string_|drakkar_chest$|old_chest_muddy_container$|pile_of_nml_clothes$|barrel_broken_d$|stick_medium$|candle_|wax_pile$)/.test(
+      items[0].name,
+    ) &&
+    items.some(({ file }) => file.startsWith(mountain))
+  )
+    return 2e7;
   if (mouthShell.test(items[0].name)) return 2e7;
   if (LANDMARK.test(path)) return 2e7;
   if (!path.endsWith(".w2mesh")) return 1.5e7;
@@ -155,7 +192,30 @@ export function priority(path, items) {
 }
 
 export const water = { grid: true };
-export function refine({ game, region, elevations, rgb }) {
+export function refine({ game, region, elevations, rgb, inventory }) {
+  const height = relief(game, region);
+  const oak = inventory.find(({ name }) => name === "querqus_deform_bald")?.instances[0];
+  for (const { name, instances } of inventory) {
+    if (!/^(old_chest|stick_medium|pile_of_nml_clothes|place_of_power_centerstone)$/.test(name))
+      continue;
+    for (const [file, x, y] of instances) {
+      if (name === "place_of_power_centerstone") {
+        if (!oak || Math.hypot(x - oak[1], y - oak[2]) > 100) continue;
+      } else if (file !== "gameplay/loot/unique/q111.w2l" && file !== mountain + "physics.w2l")
+        continue;
+      // Fit the renderer's triangle to the native ground at the prop, keeping its transform intact.
+      const u = ((x - region.x) / region.size) * 2048;
+      const v = ((y - region.y) / region.size) * 2048;
+      const start = Math.floor(v) * 2049 + Math.floor(u);
+      const a = u % 1,
+        b = v % 1;
+      const corners = [start, start + (a >= b ? 1 : 2049), start + 2050];
+      const weights = [1 - Math.max(a, b), Math.abs(a - b), Math.min(a, b)];
+      const sampled = corners.reduce((z, c, i) => z + elevations[c] * weights[i], 0);
+      const delta = (height(x, y) - sampled) / weights.reduce((s, w) => s + w * w, 0);
+      for (const [i, c] of corners.entries()) elevations[c] += delta * weights[i];
+    }
+  }
   slopes(game, region, elevations, rgb);
   writeFileSync(region.folder + "water.f32", waterGrid(game, region, elevations));
 }

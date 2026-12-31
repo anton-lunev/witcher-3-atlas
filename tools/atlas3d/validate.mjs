@@ -14,7 +14,44 @@ const textures = json("texture-index");
 const inventory = json("inventory");
 const { headers, packed, images, extras } = json("buildings");
 const cutout =
-  /(?:grass_common|dry_branches|grass_marsh)\.dds(?:~stalks)?$|(?:haystack_(?:branch|alpha)|prp_poor_trader_tarp_d)\.xbm$/;
+  /(?:grass_common|dry_branches|grass_marsh|quercus_deform)\.dds(?:~stalks)?$|(?:haystack_(?:branch|alpha)|prp_poor_trader_tarp_d)\.xbm$/;
+if (id === "velen-novigrad") {
+  const oak = inventory.find((model) => model.name === "querqus_deform_bald");
+  assert(oak, "Missing Bald Mountain oak");
+  assert.equal(oak.detail, 0, "Missing full oak geometry");
+  assert.equal(oak.tier, 0, "The oak must be in the overview");
+  assert.deepEqual(
+    oak.instances.map(([file]) => file),
+    ["nml_surface/q111_imlerith/tree/tree.w2l"],
+  );
+  assert(
+    oak.masked.some((path) => path.endsWith("/quercus_deform.dds")),
+    "Missing oak crown",
+  );
+  assert(
+    oak.materials.some(
+      (path) => path.endsWith("/querqus_bark_deform.dds") && !oak.masked.includes(path),
+    ),
+    "Missing oak trunk",
+  );
+  const mountain = "nml_surface/q111_imlerith/";
+  const arena = mountain + "corrupted_tree_arena/arena_deco.w2l";
+  const count = (pattern, layer) =>
+    inventory
+      .filter(({ name }) => pattern.test(name))
+      .reduce((n, model) => n + model.instances.filter(([file]) => file === layer).length, 0);
+  assert.equal(count(/^cave_roots_/, arena), 24, "Missing hanging roots");
+  assert.equal(count(/^lessun_root_/, arena), 72, "Missing arena roots");
+  assert.equal(count(/^witches_ear_string_/, mountain + "physics.w2l"), 15, "Missing votives");
+  assert.equal(
+    count(/^candle_/, mountain + "pagan_shrine/blockout.w2l"),
+    7,
+    "Missing shrine candles",
+  );
+  assert.equal(count(/^old_chest$/, "gameplay/loot/unique/q111.w2l"), 1, "Missing summit chest");
+  assert.equal(count(/^old_chest_lid$/, "gameplay/loot/unique/q111.w2l"), 1, "Missing chest lid");
+  assert.equal(count(/^drakkar_chest$/, mountain + "loot.w2l"), 1, "Missing approach chest");
+}
 for (const [slot, path] of Object.entries(textures)) {
   if (!cutout.test(path)) continue;
   const id = Number(slot);

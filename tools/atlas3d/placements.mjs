@@ -91,8 +91,13 @@ export function placements(g, world, report, config, roads) {
       const placed = streamed(c.properties.streamingDataBuffer, p);
       const inherited = loadTemplate(c.properties.template?.import);
       for (const part of [...placed, ...inherited]) {
-        const path = part.properties.mesh?.import ?? part.properties.resource?.import;
-        if (!path?.match(/\.(w2mesh|redcloth)$/)) continue;
+        const tree = part.properties.baseTree?.import;
+        const landmark =
+          part.className === "CDynamicFoliageComponent" && config.landmarkTree?.(tree);
+        const path = landmark
+          ? tree
+          : (part.properties.mesh?.import ?? part.properties.resource?.import);
+        if (!landmark && !path?.match(/\.(w2mesh|redcloth)$/)) continue;
         const name = path.split("/").at(-1).split(".")[0];
         const m = compose(transform(c.properties.transform), transform(part.properties.transform));
         all.push({
