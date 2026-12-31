@@ -1172,7 +1172,7 @@ An item's entry (2026-12-18, SEO audit F2) also shows the item's card under its 
 
 ### 6.31 3D view
 
-A region whose entry in `atlas.json` names a 3D pack has a "3D view" toggle (`scene.show`), a framed corner button reading "3D" at the foot of a column left of the corner column. A region without a pack shows nothing. While 3D is on, five buttons stand over the toggle: Face north (disabled when north is up, its arrow points north), Turn left and Turn right by 45°, Tilt towards the horizon and Tilt towards the map by 15°. They serve players who do not drag, and the agent bridge.
+A region whose entry in `atlas.json` names a 3D pack has a "3D view" toggle (`scene.show`), a framed corner button reading "3D" in the main corner column immediately above the overview toggle. A region without a pack shows nothing. While 3D is on, a column to the left holds five buttons. Face north (disabled when north is up, its arrow points north), Turn left and Turn right by 45°, Tilt towards the horizon and Tilt towards the map by 15°. They serve players who do not drag, and the agent bridge.
 
 The map stays the same map. Search, filters, cards, quests, the overview and the zoom buttons work as in 2D, and pins, groups, names and quest marks keep their looks. A pin stands 16 px over its spot so a wall does not hide the house it marks. Drag pans, the right button or Shift or Ctrl with a drag orbits, the wheel zooms, two fingers pinch, turn and tilt. With the map focused the arrows pan and Shift with an arrow turns by 15° or tilts by 10°. Under reduced motion turns and tilts are immediate.
 

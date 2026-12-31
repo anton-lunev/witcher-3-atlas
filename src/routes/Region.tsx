@@ -110,7 +110,6 @@ import { layerExtent } from "../map/region.ts";
 import { siteAtom, useRegionGuide } from "../seo/page-atoms.ts";
 import { entityKey, parseEntityPath } from "../seo/site.ts";
 import { RegionOverview } from "../map/RegionOverview.tsx";
-import { SceneControls } from "../scene/SceneControls.tsx";
 import { SceneMode } from "../scene/SceneMode.tsx";
 import { DEFAULT_VIEW } from "../scene/view.ts";
 import {
@@ -324,7 +323,7 @@ function OverviewWithCard(
       sheetFull={props.sheetFull}
       art={props.art}
       shortcuts={props.shortcuts}
-      scene={props.scene}
+      hasScene={props.hasScene}
     />
   );
 }
@@ -2531,7 +2530,7 @@ function RegionPage(): ReactNode {
             cardAtom={cardBoxAtom}
             art={art}
             shortcuts={helpButton}
-            scene={listed?.scene === undefined ? null : <SceneControls />}
+            hasScene={listed?.scene !== undefined}
             desktop={desktop}
             sheetFull={sheetFull}
             zoomKeys={{ in: ariaKeys(["zoomIn"]), out: ariaKeys(["zoomOut"]) }}

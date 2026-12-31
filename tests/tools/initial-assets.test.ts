@@ -5,6 +5,18 @@ import { expect, test } from "vitest";
 import { checkBundle, initialAssets } from "../../tools/initial-assets.ts";
 import { emptyDir } from "../extraction/helpers.ts";
 
+test("a cycle in static startup imports fails the build", () => {
+  const dist = emptyDir();
+  mkdirSync(join(dist, ".vite"));
+  const manifest = {
+    "index.html": { file: "assets/app.js", imports: ["base"] },
+    base: { file: "assets/base.js", imports: ["drag"] },
+    drag: { file: "assets/drag.js", imports: ["base"] },
+  };
+  writeFileSync(join(dist, ".vite/manifest.json"), JSON.stringify(manifest));
+  expect(() => initialAssets(dist)).toThrow("base -> drag -> base");
+});
+
 test("initial assets follow static imports once and keep conditional chunks separate", () => {
   const dist = emptyDir();
   mkdirSync(join(dist, ".vite"));

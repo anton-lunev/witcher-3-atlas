@@ -19,6 +19,7 @@ import {
 import { useTranslation } from "react-i18next";
 import type { LoadedRegion } from "../data/atlas-data.ts";
 import { followPlayerAtom, shownSaveAtom } from "../saves/save-view.ts";
+import { SceneControls, SceneToggle } from "../scene/SceneControls.tsx";
 import { useShortcutTooltip } from "../shortcuts/useShortcutAria.ts";
 import { overviewAtom } from "../state/preferences.ts";
 import { Button as IconButton, buttonVariants } from "../components/ui/button.tsx";
@@ -62,8 +63,7 @@ export function RegionOverview(props: {
   readonly sheetFull?: boolean;
   readonly art: PinArtSet | undefined;
   readonly shortcuts: ReactNode;
-  // The region's 3D controls, where it has a 3D pack.
-  readonly scene?: ReactNode;
+  readonly hasScene?: boolean;
 }): ReactNode {
   const { t } = useTranslation();
   const [choice, setChoice] = useAtom(overviewAtom);
@@ -116,7 +116,7 @@ export function RegionOverview(props: {
           </div>
         </div>
       ) : null}
-      {props.scene}
+      {props.hasScene ? <SceneControls /> : null}
       <div className="flex flex-col items-center gap-2">
         <FollowButton />
         {spill ? <MapKey art={props.art} spill /> : null}
@@ -137,6 +137,7 @@ export function RegionOverview(props: {
               <LinkIcon aria-hidden="true" className="size-4" />
             </IconButton>
           )}
+          {props.hasScene ? <SceneToggle /> : null}
           <Toggle
             pressed={requested && !overlapsCard}
             disabled={overlapsCard}

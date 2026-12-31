@@ -32,13 +32,19 @@ export function initialAssets(dist: string) {
   const manifest = decodeManifest(readFileSync(join(dist, ".vite/manifest.json"), "utf8"));
   function collect(roots: ReadonlyArray<string>) {
     const files = new Set<string>();
+    const visiting = new Set<string>();
     function visit(key: string) {
       const chunk = manifest[key];
       if (chunk === undefined) throw new Error(`Missing Vite chunk: ${key}`);
+      // A second entry point can reverse the evaluation order of a cycle on a cold load.
+      if (visiting.has(key))
+        throw new Error(`Circular startup import: ${[...visiting, key].join(" -> ")}`);
       if (files.has(chunk.file)) return;
       files.add(chunk.file);
       for (const file of chunk.css ?? []) files.add(file);
+      visiting.add(key);
       for (const dependency of chunk.imports ?? []) visit(dependency);
+      visiting.delete(key);
     }
     for (const root of roots) visit(root);
     return files;

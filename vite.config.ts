@@ -21,6 +21,8 @@ export default defineConfig(({ command, isSsrBuild }) => ({
                 name.includes("~") ? "assets/shared-[hash].js" : "assets/[name]-[hash].js",
               codeSplitting: {
                 groups: [
+                  // A shared chunk cycle can evaluate SmoothDragPan before its OpenLayers base class.
+                  { name: "openlayers", test: /node_modules\/ol\//u, priority: 3 },
                   {
                     name: "effect",
                     test: /node_modules\/effect\//u,
@@ -28,17 +30,18 @@ export default defineConfig(({ command, isSsrBuild }) => ({
                     priority: 2,
                   },
                   { name: "startup", tags: ["$initial"], minShareCount: 2, priority: 1 },
-                  // Keep other pages separate before merging the map's small shared imports.
+                  // Keep other pages separate from the map.
                   {
                     name: "pages",
                     test: /src\/routes\/(Home|About|EntityIndex)\.tsx$/u,
                     entriesAware: true,
                   },
+                  // Keep shared map modules together. Partial merges can introduce import cycles.
                   {
                     name: "region",
                     test: /src\/routes\/Region\.tsx$/u,
                     entriesAware: true,
-                    entriesAwareMergeThreshold: 60_000,
+                    entriesAwareMergeThreshold: 4_000_000,
                   },
                 ],
               },
